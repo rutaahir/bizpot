@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 52" fill="none">
+  <path d="M2 19 H11" stroke="#F58220" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M4 25 H11" stroke="#1E2A5E" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M1 31 H12" stroke="#F58220" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M21 16 V12.5 C21 9.5 23.5 7 26.5 7 C29.5 7 32 9.5 32 12.5 V16" stroke="#13204F" stroke-width="3" stroke-linecap="round"/>
+  <path d="M14.5 16 H38.5 L41 38 C41.2 40.2 39.5 42 37.3 42 H15.7 C13.5 42 11.8 40.2 12 38 Z" fill="#13204F"/>
+  <path d="M17 22 H35 L33.5 32 H19.5 Z" fill="#1E316E"/>
+  <path d="M20 26 H33 L31.5 32.5 H21.5 Z" stroke="#F58220" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="23" cy="36" r="1.7" fill="#F58220"/>
+  <circle cx="30" cy="36" r="1.7" fill="#F58220"/>
+  <text x="50" y="31" font-family="Sora, Plus Jakarta Sans, Arial, sans-serif" font-weight="800" font-size="24" fill="#13204F">BIZ<tspan fill="#F06B22">POT</tspan></text>
+  <text x="51" y="44" font-family="Plus Jakarta Sans, Arial, sans-serif" font-weight="600" font-size="9.5" fill="#5B6280">Shop Smart • Grow Smart</text>
+</svg>
+

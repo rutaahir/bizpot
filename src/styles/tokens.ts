@@ -1,0 +1,31 @@
+export const BIZPOT_TOKENS = {
+  colors: {
+    navy: '#1E2A5E',
+    navySoft: '#2E3D7A',
+    orange: '#E2682B',
+    orangeSoft: '#F59E4B',
+    gold: '#F2B33D',
+    leaf: '#3E9B6B',
+    pageBg: '#FFFBF6',
+    softBg: '#FFF3E6',
+    cardBg: '#FFFFFF',
+    indigoTint: '#EEF0FB',
+    textPrimary: '#1B2140',
+    textSecondary: '#5B6280',
+    border: '#EBE4DA',
+    danger: '#C9423B',
+  },
+  radii: {
+    sm: '12px',
+    md: '16px',
+    lg: '22px',
+    xl: '28px',
+    pill: '9999px',
+  },
+  motion: {
+    fast: 0.16,
+    base: 0.24,
+    slow: 0.42,
+    ease: [0.16, 1, 0.3, 1] as const,
+  },
+} as const;

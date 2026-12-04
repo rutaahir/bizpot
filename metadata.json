@@ -1,0 +1,6 @@
+{
+  "name": "BizPot",
+  "description": "Discover your neighborhood — India's local business directory and marketplace for trusted vendors, services, products, jobs, and events.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -259,7 +259,7 @@ export function ListingDetailPage() {
           <div className="absolute inset-x-0 bottom-0 h-40 sm:h-52 bg-gradient-to-t from-[#FFF9F0] via-[#FFF9F0]/78 to-transparent" />
 
           {/* Top Bar: Breadcrumb + Floating Rating & Gallery Pills */}
-          <div className="absolute top-5 left-0 right-0 max-w-[1380px] mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="absolute top-5 left-0 right-0 w-[95%] mx-auto flex flex-wrap items-center justify-between gap-3">
             <div className="inline-block rounded-full bg-white/92 backdrop-blur-md px-4 py-1.5 shadow-[0_8px_22px_rgba(23,45,104,0.16)] border border-white/80">
               <Breadcrumb
                 items={[
@@ -293,7 +293,7 @@ export function ListingDetailPage() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="max-w-[1380px] mx-auto px-4 sm:px-6 -mt-28 relative z-10"
+          className="w-[95%] mx-auto -mt-28 relative z-10"
         >
           <div className="relative overflow-hidden bg-white/96 backdrop-blur-xl rounded-[28px] border border-white shadow-[0_24px_64px_rgba(23,45,104,0.12)] p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <SectionGlow color="orange" position="right" className="opacity-35" />
@@ -413,7 +413,7 @@ export function ListingDetailPage() {
 
       {/* STICKY TABS */}
       <div className="sticky top-16 md:top-[74px] z-30 bg-[#FFFCF7]/92 backdrop-blur-xl shadow-[0_8px_26px_rgba(23,45,104,0.05)] mt-6">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-3">
+        <div className="w-[95%] mx-auto py-3">
           <Tabs
             activeId={activeTab}
             onChange={(id) => setActiveTab(id as typeof activeTab)}
@@ -435,7 +435,7 @@ export function ListingDetailPage() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 pt-8"
+        className="relative z-10 w-[95%] mx-auto pt-8"
       >
         {/* ================= PROFILE TAB ================= */}
         {activeTab === 'profile' && (

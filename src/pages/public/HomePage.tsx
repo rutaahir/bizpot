@@ -44,11 +44,9 @@ import { HowItWorksIllustration } from '../../components/motion/HowItWorksIllust
 import {
   AmbientBackground,
   AnimatedMeshBackground,
-  AnimatedWave,
   BackgroundParticles,
   FloatingGradientOrbs,
   SectionGlow,
-  SectionTransition,
 } from '../../components/motion/BackgroundSystem';
 
 export function HomePage() {
@@ -83,6 +81,10 @@ export function HomePage() {
   const [syncedIdx, setSyncedIdx] = useState(0);
   const [bannerPaused, setBannerPaused] = useState(false);
 
+  const scrollToHomeSection = (sectionId: string) => {
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   // Smart Search Bar state
   const [what, setWhat] = useState('');
   const [where, setWhere] = useState(selectedCity);
@@ -100,34 +102,24 @@ export function HomePage() {
     return () => clearInterval(syncTimer);
   }, [bannerPaused, foodSlides.length]);
 
-  // Trending listings in selected city (local first, nearby fallback)
+  // Trending listings in selected city (local first, nearby fallback) — 4 cards per row
   const trending = useMemo(
-    () => rankListingsForCity(listings.filter((l) => l.status === 'approved'), selectedCity, 6),
+    () => rankListingsForCity(listings.filter((l) => l.status === 'approved'), selectedCity, 8),
     [listings, selectedCity]
   );
 
-  // "Half Events, Half Jobs" 3 auto-moving carousels
+  // Events & Jobs auto-moving carousels (one by one)
   const [evtCarIdx, setEvtCarIdx] = useState(0);
-  const [remoteJobIdx, setRemoteJobIdx] = useState(0);
-  const [localProdIdx, setLocalProdIdx] = useState(0);
-
-  const remoteJobs = useMemo(
-    () => jobs.filter((j) => j.type === 'Remote' || j.location.toLowerCase().includes('remote')),
-    [jobs]
-  );
-  const localJobs = useMemo(
-    () => jobs.filter((j) => j.type !== 'Remote').slice(0, 5),
-    [jobs]
-  );
+  const [jobCarIdx, setJobCarIdx] = useState(0);
+  const [jobQuery, setJobQuery] = useState('');
 
   useEffect(() => {
     const id = setInterval(() => {
-      setEvtCarIdx((i) => (i + 1) % Math.min(events.length, 5));
-      setRemoteJobIdx((i) => (i + 1) % Math.max(remoteJobs.length, 1));
-      setLocalProdIdx((i) => (i + 1) % Math.min(products.length, 5));
-    }, 4800);
+      setEvtCarIdx((i) => (i + 1) % Math.max(events.length, 1));
+      setJobCarIdx((i) => (i + 1) % Math.max(jobs.length, 1));
+    }, 4200);
     return () => clearInterval(id);
-  }, [events.length, products.length, remoteJobs.length]);
+  }, [events.length, jobs.length]);
 
   // How It Works mode (User / Vendor)
   const [howMode, setHowMode] = useState<'user' | 'vendor'>('user');
@@ -152,8 +144,6 @@ export function HomePage() {
   const activeCategories = useMemo(() => categories.filter((c) => c.active), [categories]);
   const currentFood = foodSlides[syncedIdx % foodSlides.length];
   const currentLifestyle = lifestyleSlides[syncedIdx % lifestyleSlides.length];
-  const currentRemoteJob = remoteJobs[remoteJobIdx];
-  const currentLocalJob = localJobs[localProdIdx % Math.max(localJobs.length, 1)];
 
   const categoryStickerMap: Record<string, string> = {
     'cat-restaurants': '/images/cat-restaurants.png',
@@ -174,9 +164,9 @@ export function HomePage() {
   const goNextSynced = () => setSyncedIdx((i) => (i + 1) % foodSlides.length);
 
   return (
-    <div>
-      {/* 1. HERO SECTION: Full-Viewport (Marquee + Dual Synced Sliders + Continuous Category Marquee) */}
-      <section className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top_left,_#FFF0DF_0%,_#FFF9F0_44%,_#EEF2FC_100%)] py-3 lg:py-3.5 lg:h-[calc(100dvh-73px)] lg:min-h-[560px] flex flex-col justify-between">
+    <div className="relative bg-gradient-to-b from-[#FFF9F0] via-[#FFFCF7] to-[#FFF9F0]">
+      {/* 1. HERO SECTION: Natural Responsive Height (Marquee + Dual Synced Sliders + Continuous Category Marquee) */}
+      <section className="relative overflow-hidden pt-2 pb-4 sm:pt-2.5 sm:pb-5 lg:pt-3 lg:pb-6 flex flex-col justify-between gap-2.5">
         {/* Animated 3D/4D Background Aurora Orbs, Dot Grid, Floating Bokeh & Sweeping Wave Ribbons */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden select-none" aria-hidden="true">
           <BackgroundParticles variant="warm" count={6} />
@@ -200,105 +190,154 @@ export function HomePage() {
             transition={{ duration: 7.5, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
             className="hidden lg:block absolute top-28 right-[18%] w-2.5 h-2.5 rounded-full bg-[#13204F]/30 blur-[1px]"
           />
-
-          {/* Sweeping Bottom-Left Navy & Orange 3D Ribbon */}
-          <svg
-            viewBox="0 0 600 260"
-            className="bp-wave-drift absolute -bottom-10 -left-20 w-[340px] sm:w-[460px] lg:w-[580px] h-auto opacity-95"
-          >
-            <defs>
-              <linearGradient id="bpWaveOrangeL" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#F7A942" stopOpacity="0.52" />
-                <stop offset="100%" stopColor="#F58220" stopOpacity="0.18" />
-              </linearGradient>
-              <linearGradient id="bpWaveNavyL" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#0B163F" />
-                <stop offset="100%" stopColor="#1E3278" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M0,125 C120,175 215,235 380,218 C465,208 535,238 600,260 L0,260 Z"
-              fill="url(#bpWaveOrangeL)"
-            />
-            <path
-              d="M0,155 C95,185 175,225 300,260 L0,260 Z"
-              fill="url(#bpWaveNavyL)"
-            />
-          </svg>
-
-          {/* Sweeping Bottom-Right Apricot & Navy 3D Ribbon */}
-          <svg
-            viewBox="0 0 600 260"
-            className="bp-wave-drift absolute -bottom-10 -right-20 w-[340px] sm:w-[460px] lg:w-[580px] h-auto opacity-95"
-            style={{ animationDelay: '-4s' }}
-          >
-            <defs>
-              <linearGradient id="bpWaveOrangeR" x1="1" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#F58220" stopOpacity="0.5" />
-                <stop offset="100%" stopColor="#F7C27D" stopOpacity="0.2" />
-              </linearGradient>
-              <linearGradient id="bpWaveNavyR" x1="1" y1="0" x2="0" y2="0">
-                <stop offset="0%" stopColor="#0B163F" />
-                <stop offset="100%" stopColor="#1E3278" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M600,110 C470,170 360,225 190,215 C110,210 55,235 0,260 L600,260 Z"
-              fill="url(#bpWaveOrangeR)"
-            />
-            <path
-              d="M600,150 C500,190 420,230 300,260 L600,260 Z"
-              fill="url(#bpWaveNavyR)"
-            />
-          </svg>
         </div>
 
-        <div className="relative z-10 w-full max-w-[1400px] mx-auto px-4 sm:px-6 flex-1 min-h-0 flex flex-col justify-between gap-2.5 lg:gap-3">
-          {/* (a) Top Hero Continuous Marquee Bar */}
+        <div className="relative z-10 w-[95%] mx-auto flex flex-col justify-between gap-2.5">
+          {/* (a) Top Hero Bar: Left 80% Continuous Marquee + Right 20% Theme-Matched 3D Icon Dock */}
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
+            initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-            className="shrink-0 rounded-full bg-white/95 backdrop-blur-md border border-[#EBE4DA]/90 shadow-[0_8px_24px_-10px_rgba(19,32,79,0.12)] px-2 py-1.5 flex items-center gap-2.5 overflow-hidden"
+            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            className="shrink-0 rounded-2xl lg:rounded-full bg-white/95 backdrop-blur-xl border border-[#EBE4DA] shadow-[0_10px_28px_-10px_rgba(23,45,104,0.14)] p-1 flex flex-col lg:flex-row items-stretch lg:items-center gap-1.5 overflow-hidden"
           >
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#13204F] to-[#24367A] text-white px-3 py-1 text-[11px] font-bold tracking-wide shrink-0 shadow-xs">
-              <Sparkles className="w-3 h-3 text-[#F7A942]" />
-              <span>LIVE</span>
-            </span>
+            {/* Left 80%: LIVE + Continuous Marquee */}
+            <div className="w-full lg:w-[80%] flex items-center gap-2 min-w-0 pl-1">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#172D68] to-[#203C85] text-white px-2.5 py-1 text-[10px] sm:text-[11px] font-display font-bold tracking-wide shrink-0 shadow-xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#FF9B42] animate-pulse" />
+                <span>LIVE</span>
+              </span>
 
-            <div className="bp-marquee-wrap flex-1 min-w-0 overflow-hidden">
-              <div className="bp-marquee-track-left gap-7 items-center">
-                {[...activeMarquee, ...activeMarquee].map((m, idx) => (
-                  <Link
-                    key={`${m.id}-${idx}`}
-                    to={m.link}
-                    className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E2A5E] hover:text-[#E2682B] whitespace-nowrap transition-colors"
-                  >
-                    <Badge variant="orange">{m.badge}</Badge>
-                    <span>{m.text}</span>
-                    <span className="text-[#D8CBB8] ml-3" aria-hidden="true">◆</span>
-                  </Link>
-                ))}
+              <div className="relative bp-marquee-wrap flex-1 min-w-0 overflow-hidden rounded-full bg-[#FFF9F0]/80 py-1 px-2">
+                <div className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-[#FFF9F0] to-transparent z-10" />
+                <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-[#FFF9F0] to-transparent z-10" />
+                <div className="bp-marquee-track-left gap-6 items-center">
+                  {[...activeMarquee, ...activeMarquee].map((m, idx) => (
+                    <Link
+                      key={`${m.id}-${idx}`}
+                      to={m.link}
+                      className="inline-flex items-center gap-2 text-xs font-semibold text-[#172D68] hover:text-[#F47721] whitespace-nowrap transition-colors"
+                    >
+                      <Badge variant="orange">{m.badge}</Badge>
+                      <span>{m.text}</span>
+                      <span className="text-[#D8CBB8] ml-2" aria-hidden="true">◆</span>
+                    </Link>
+                  ))}
+                </div>
               </div>
             </div>
 
-            <Link
-              to="/offers"
-              className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#F58220] to-[#E25A1D] hover:brightness-105 text-white text-[11px] sm:text-xs font-bold px-3.5 py-1.5 shadow-sm transition-all active:scale-95 shrink-0"
-            >
-              <span>View All</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            {/* Right 20%: Theme-Matched 3D Vertical Capsule Icons (Scroll to Homepage Section) */}
+            <div className="w-full lg:w-[20%] lg:min-w-[236px] shrink-0 rounded-2xl lg:rounded-full bg-[#FFF9F0] border border-[#EBE4DA] p-0.5 grid grid-cols-4 gap-1">
+              {[
+                {
+                  id: 'offers',
+                  targetId: 'home-offers',
+                  label: 'Offers',
+                  icon: (
+                    <svg viewBox="0 0 36 36" className="w-5 h-5 drop-shadow-[0_2px_3px_rgba(244,119,33,0.25)]" aria-hidden="true">
+                      <defs>
+                        <linearGradient id="icoGiftBox" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0%" stopColor="#FFFFFF" />
+                          <stop offset="100%" stopColor="#E5DFD7" />
+                        </linearGradient>
+                        <linearGradient id="icoGiftRib" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0%" stopColor="#FF9B42" />
+                          <stop offset="100%" stopColor="#F47721" />
+                        </linearGradient>
+                      </defs>
+                      <rect x="6" y="14" width="24" height="17" rx="3" fill="url(#icoGiftBox)" />
+                      <rect x="4" y="11" width="28" height="5" rx="2" fill="#FFFFFF" />
+                      <rect x="15.5" y="11" width="5" height="20" fill="url(#icoGiftRib)" />
+                      <path d="M18 11 C13 11 10 7 13 5 C16 3.5 18 8 18 11 Z" fill="url(#icoGiftRib)" />
+                      <path d="M18 11 C23 11 26 7 23 5 C20 3.5 18 8 18 11 Z" fill="url(#icoGiftRib)" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: 'events',
+                  targetId: 'home-events',
+                  label: 'Events',
+                  icon: (
+                    <svg viewBox="0 0 36 36" className="w-5 h-5 drop-shadow-[0_2px_3px_rgba(23,45,104,0.2)]" aria-hidden="true">
+                      <rect x="5" y="7" width="22" height="22" rx="4" fill="#FFFFFF" stroke="#E5DFD7" strokeWidth="1" />
+                      <path d="M5 11 C5 8.8 6.8 7 9 7 H23 C25.2 7 27 8.8 27 11 V14 H5 Z" fill="#172D68" />
+                      <rect x="9.5" y="4.5" width="2.8" height="5" rx="1.4" fill="#F47721" />
+                      <rect x="19.5" y="4.5" width="2.8" height="5" rx="1.4" fill="#F47721" />
+                      <g fill="#F47721" opacity="0.75">
+                        <circle cx="10" cy="18" r="1.3" />
+                        <circle cx="14.5" cy="18" r="1.3" />
+                        <circle cx="19" cy="18" r="1.3" />
+                        <circle cx="10" cy="22.5" r="1.3" />
+                        <circle cx="14.5" cy="22.5" r="1.3" />
+                      </g>
+                      <circle cx="25.5" cy="24.5" r="6.5" fill="#FFFFFF" stroke="#F47721" strokeWidth="2.1" />
+                      <path d="M25.5 21.5 V24.5 L27.8 25.8" stroke="#172D68" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: 'jobs',
+                  targetId: 'home-jobs',
+                  label: 'Jobs',
+                  icon: (
+                    <svg viewBox="0 0 36 36" className="w-5 h-5 drop-shadow-[0_2px_3px_rgba(23,45,104,0.2)]" aria-hidden="true">
+                      <defs>
+                        <linearGradient id="icoCase" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#203C85" />
+                          <stop offset="100%" stopColor="#172D68" />
+                        </linearGradient>
+                      </defs>
+                      <path d="M13 10 V8 C13 6.8 14 6 15.2 6 H20.8 C22 6 23 6.8 23 8 V10" fill="none" stroke="#172D68" strokeWidth="2.5" strokeLinecap="round" />
+                      <rect x="5" y="10" width="26" height="20" rx="4" fill="url(#icoCase)" />
+                      <path d="M5 14 C5 11.8 6.8 10 9 10 H27 C29.2 10 31 11.8 31 14 V18.5 H5 Z" fill="#2A4CA3" />
+                      <rect x="15.5" y="16.5" width="5" height="4.5" rx="1.5" fill="#FF9B42" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: 'products',
+                  targetId: 'home-products',
+                  label: 'Products',
+                  icon: (
+                    <svg viewBox="0 0 36 36" className="w-5 h-5 drop-shadow-[0_2px_3px_rgba(244,119,33,0.25)]" aria-hidden="true">
+                      <defs>
+                        <linearGradient id="icoBag" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0%" stopColor="#FF9B42" />
+                          <stop offset="100%" stopColor="#F47721" />
+                        </linearGradient>
+                      </defs>
+                      <path d="M13 12 V9.5 C13 6.8 15.2 5 18 5 C20.8 5 23 6.8 23 9.5 V12" fill="none" stroke="#F47721" strokeWidth="2.4" strokeLinecap="round" />
+                      <path d="M7.5 12 H28.5 L30.5 29 C30.7 30.8 29.3 32 27.5 32 H8.5 C6.7 32 5.3 30.8 5.5 29 Z" fill="url(#icoBag)" />
+                      <path d="M13 16 C13 20 15.2 22.5 18 22.5 C20.8 22.5 23 20 23 16" fill="none" stroke="#FFF9F0" strokeWidth="2.1" strokeLinecap="round" />
+                    </svg>
+                  ),
+                },
+              ].map(({ id, targetId, label, icon }) => (
+                <motion.button
+                  key={id}
+                  type="button"
+                  whileHover={{ y: -1.5, scale: 1.03 }}
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => scrollToHomeSection(targetId)}
+                  className="rounded-xl lg:rounded-[16px] py-1 px-1 flex flex-col items-center justify-center gap-0.5 bg-white hover:bg-gradient-to-b hover:from-[#FFF0DF] hover:to-[#FFE2BE] border border-[#EBE4DA]/90 hover:border-[#F47721]/50 shadow-[0_2px_6px_rgba(23,45,104,0.06)] transition-all cursor-pointer"
+                >
+                  {icon}
+                  <span className="text-[10px] font-display font-bold text-[#172D68] leading-none">
+                    {label}
+                  </span>
+                </motion.button>
+              ))}
+            </div>
           </motion.div>
 
-          {/* (b) Synchronized Dual 3D Image Banner Sliders (Fill Remaining Viewport Height) */}
+          {/* (b) Synchronized Dual 3D Image Banner Sliders */}
           <div
             onMouseEnter={() => setBannerPaused(true)}
             onMouseLeave={() => setBannerPaused(false)}
-            className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 xl:gap-5 items-stretch"
+            className="grid grid-cols-1 lg:grid-cols-2 gap-4 xl:gap-5 items-stretch"
           >
             {/* LEFT BANNER SLIDER: Food & Dining */}
-            <Tilt3DCard className="h-full min-h-[250px] sm:min-h-[300px] lg:min-h-0">
+            <Tilt3DCard className="h-[230px] sm:h-[280px] lg:h-[320px] xl:h-[350px]">
               <div
                 onClick={() => navigate('/categories/restaurants')}
                 role="region"
@@ -411,7 +450,7 @@ export function HomePage() {
             </Tilt3DCard>
 
             {/* RIGHT BANNER SLIDER: Lifestyle & Spaces */}
-            <Tilt3DCard className="h-full min-h-[250px] sm:min-h-[300px] lg:min-h-0">
+            <Tilt3DCard className="h-[230px] sm:h-[280px] lg:h-[320px] xl:h-[350px]">
               <div
                 onClick={() => navigate('/listings')}
                 role="region"
@@ -584,11 +623,10 @@ export function HomePage() {
       </section>
 
       {/* 2. SMART NEIGHBORHOOD SEARCH BAR */}
-      <section aria-label="Smart neighborhood search" className="relative overflow-hidden bg-[#FFFCF7] py-5">
-        <AnimatedMeshBackground variant="ivory" withSweep />
+      <section aria-label="Smart neighborhood search" className="relative overflow-hidden py-5">
         <FloatingGradientOrbs tone="ivory" />
         <BackgroundParticles variant="warm" count={4} />
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6">
+        <div className="relative z-10 w-[95%] mx-auto">
           <form
             onSubmit={handleSmartSearch}
             className="rounded-2xl bg-[#FFFBF6] border border-[#EBE4DA] shadow-sm p-2.5 grid grid-cols-1 md:grid-cols-12 gap-2 items-center"
@@ -643,11 +681,9 @@ export function HomePage() {
       </section>
 
       {/* 4. TRENDING LISTINGS IN SELECTED CITY (Local first, then nearby) */}
-      <section className="relative overflow-hidden py-14 bg-gradient-to-br from-[#FFF9F0] via-[#FFF4E6] to-[#FFFCF7]">
+      <section id="home-products" className="relative overflow-hidden py-14 scroll-mt-24">
         <FloatingGradientOrbs tone="peach" />
-        <SectionTransition edge="top" fromColor="rgba(255,252,247,0.85)" />
-        <SectionTransition edge="bottom" fromColor="rgba(255,249,240,0.85)" />
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6">
+        <div className="relative z-10 w-[95%] mx-auto">
           <ScrollReveal>
             <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
               <div>
@@ -675,7 +711,7 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {trending.items.map((listing) => (
                 <ListingCard key={listing.id} listing={listing} />
               ))}
@@ -685,12 +721,12 @@ export function HomePage() {
       </section>
 
       {/* 5. FEATURED OFFERS & PROMOTIONS ROW */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#FFF9F0] via-[#FFF0DF]/65 to-[#FFFCF7] py-14">
+      <section id="home-offers" className="relative overflow-hidden py-14 scroll-mt-24">
         <FloatingGradientOrbs tone="peach" />
         <SectionGlow color="orange" position="right" />
         <SectionGlow color="orange" position="left" className="opacity-65" />
         <BackgroundParticles variant="sparkles" count={6} />
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6">
+        <div className="relative z-10 w-[95%] mx-auto">
         <ScrollReveal>
           <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
             <div>
@@ -705,11 +741,12 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {[
               { label: 'Weekend Mega Offers', offer: activeOffers.find((o) => o.spotlightType === 'weekend') || activeOffers[0], accent: '#E2682B' },
               { label: 'Featured Business Spotlight', offer: activeOffers.find((o) => o.spotlightType === 'spotlight') || activeOffers[1], accent: '#1E2A5E' },
               { label: 'New Arrival Promotions', offer: activeOffers.find((o) => o.spotlightType === 'new-arrival') || activeOffers[2], accent: '#3E9B6B' },
+              { label: 'Local Exclusives', offer: activeOffers[3] || activeOffers[0], accent: '#F47721' },
             ].map(({ label, offer, accent }) =>
               offer ? (
                 <article key={offer.id} className="bp-card bp-card-hover rounded-[22px] overflow-hidden flex flex-col">
@@ -747,490 +784,595 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 6. "EVENTS · JOBS · LOCAL HIRING" — 3D Frosted Showcase (Device Height + 40/30/30 Split) */}
-      <section className="relative overflow-hidden py-8 sm:py-10 lg:py-5 lg:h-[calc(100dvh-73px)] lg:min-h-[600px] flex flex-col justify-between bg-gradient-to-b from-[#EDF2FC] via-[#F7F9FE] to-[#E6ECFA]">
-        {/* Animated 3D/4D Background Skyline, Aurora Glows, Dot Grids, Floating 3D Objects & Sweeping Waves */}
+      {/* 6. "EVENTS IN AHMEDABAD" — 3D Scenic Showcase */}
+      <section
+        id="home-events"
+        className="relative overflow-hidden scroll-mt-24"
+      >
+        {/* Continuous Ambient Orbs, Floating 3D Calendar, Balloons & Heritage Palace */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden select-none" aria-hidden="true">
-          <img
-            src="/images/media-skyline.jpg"
-            alt=""
-            className="absolute right-0 top-0 h-72 w-1/2 object-cover opacity-[0.07] mix-blend-multiply"
-          />
-          <div className="bp-aurora-1 absolute -top-24 left-1/4 w-[420px] h-[420px] rounded-full bg-[#DCE6FF]/70 blur-3xl" />
-          <div className="bp-aurora-2 absolute bottom-10 right-1/4 w-[380px] h-[380px] rounded-full bg-[#FFE2C2]/45 blur-3xl" />
-          <div className="hidden md:block bp-dot-grid absolute top-24 left-6 w-28 h-20 opacity-45" />
-          <div className="hidden md:block bp-dot-grid absolute top-32 right-6 w-28 h-20 opacity-45" />
-          <div className="hidden md:block bp-dot-grid absolute bottom-12 right-[22%] w-24 h-16 opacity-35" />
+          <FloatingGradientOrbs tone="lavender" />
           <BackgroundParticles variant="navy" count={6} />
 
-          {/* Floating 3D Megaphone (Top Left) */}
-          <div className="bp-float-1 hidden lg:block absolute top-14 left-8 xl:left-14 w-20 h-20 drop-shadow-[0_14px_24px_rgba(19,32,79,0.22)]">
-            <svg viewBox="0 0 96 96" className="w-full h-full">
-              <g transform="rotate(-18 48 48)">
-                <path d="M22 40 L62 22 L62 70 L22 52 Z" fill="#1E2F6F" />
-                <ellipse cx="62" cy="46" rx="9" ry="24" fill="#E8EEF9" stroke="#13204F" strokeWidth="3" />
-                <rect x="14" y="39" width="12" height="14" rx="5" fill="#F58220" />
-                <path d="M28 53 L34 72 L24 74 L19 54 Z" fill="#F58220" />
-                <path d="M76 34 L86 28 M78 46 L90 46 M76 58 L86 64" stroke="#F58220" strokeWidth="3.5" strokeLinecap="round" />
+          {/* Floating 3D Calendar (Top-Left, matching reference) */}
+          <div className="bp-float-1 hidden lg:block absolute top-10 left-8 xl:left-16 w-28 h-28 drop-shadow-[0_18px_28px_rgba(23,45,104,0.22)]">
+            <svg viewBox="0 0 110 110" className="w-full h-full">
+              <g transform="rotate(-12 55 55)">
+                <rect x="14" y="20" width="80" height="72" rx="14" fill="#FFFFFF" stroke="#E5DFD7" strokeWidth="2" />
+                <path d="M14 34 C14 26 20 20 28 20 H80 C88 20 94 26 94 34 V44 H14 Z" fill="#F47721" />
+                <rect x="30" y="10" width="9" height="18" rx="4.5" fill="#172D68" />
+                <rect x="69" y="10" width="9" height="18" rx="4.5" fill="#172D68" />
+                <g fill="#E6ECF7">
+                  <rect x="24" y="52" width="14" height="12" rx="3" />
+                  <rect x="47" y="52" width="14" height="12" rx="3" />
+                  <rect x="70" y="52" width="14" height="12" rx="3" />
+                  <rect x="24" y="70" width="14" height="12" rx="3" />
+                  <rect x="70" y="70" width="14" height="12" rx="3" />
+                </g>
+                <path
+                  d="M54 66 L56.8 71.8 L63.2 72.7 L58.6 77.2 L59.7 83.5 L54 80.5 L48.3 83.5 L49.4 77.2 L44.8 72.7 L51.2 71.8 Z"
+                  fill="#F47721"
+                />
+                <ellipse
+                  cx="55"
+                  cy="62"
+                  rx="48"
+                  ry="14"
+                  fill="none"
+                  stroke="#FF9B42"
+                  strokeWidth="2.5"
+                  strokeOpacity="0.65"
+                  transform="rotate(-14 55 62)"
+                />
               </g>
             </svg>
           </div>
 
-          {/* Floating 3D Orange Location Pin (Top Right) */}
-          <div className="bp-float-2 hidden lg:block absolute top-12 right-10 xl:right-16 w-14 h-14 drop-shadow-[0_12px_20px_rgba(226,104,43,0.3)]">
-            <svg viewBox="0 0 64 64" className="w-full h-full">
-              <path
-                d="M32 6 C20 6 11 15 11 27 C11 42 32 58 32 58 C32 58 53 42 53 27 C53 15 44 6 32 6 Z"
-                fill="url(#oppPinGrad)"
-              />
-              <circle cx="32" cy="26" r="8.5" fill="#FFFFFF" />
-              <defs>
-                <linearGradient id="oppPinGrad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#F7A942" />
-                  <stop offset="100%" stopColor="#E25A1D" />
-                </linearGradient>
-              </defs>
+          {/* Hot-Air Balloons */}
+          <div className="bp-float-2 hidden md:block absolute top-8 left-[22%] w-10 h-12 opacity-85">
+            <svg viewBox="0 0 44 54" className="w-full h-full">
+              <ellipse cx="22" cy="20" rx="15" ry="18" fill="#F47721" />
+              <path d="M22 2 C15 8 15 32 22 38 C29 32 29 8 22 2 Z" fill="#FFE0A3" />
+              <path d="M18 39 L26 39 L24.5 47 H19.5 Z" fill="#172D68" />
+            </svg>
+          </div>
+          <div className="bp-float-3 hidden md:block absolute top-12 right-[22%] w-9 h-11 opacity-80">
+            <svg viewBox="0 0 44 54" className="w-full h-full">
+              <ellipse cx="22" cy="20" rx="15" ry="18" fill="#203C85" />
+              <path d="M22 2 C15 8 15 32 22 38 C29 32 29 8 22 2 Z" fill="#FF9B42" />
+              <path d="M18 39 L26 39 L24.5 47 H19.5 Z" fill="#172D68" />
             </svg>
           </div>
 
-          {/* Floating 3D Miniature Storefront (Bottom Right) */}
-          <div className="bp-float-3 hidden lg:block absolute bottom-4 right-8 xl:right-14 w-24 h-24 drop-shadow-[0_16px_28px_rgba(19,32,79,0.28)] z-10">
-            <svg viewBox="0 0 96 96" className="w-full h-full">
-              <rect x="20" y="42" width="56" height="36" rx="6" fill="#FFFFFF" stroke="#DCE4F5" strokeWidth="2" />
-              <path d="M16 42 L26 26 H70 L80 42 Z" fill="#F58220" />
-              <path d="M26 26 L31 42 M40 26 L42 42 M56 26 L54 42 M70 26 L65 42" stroke="#FFF3E6" strokeWidth="3" />
-              <rect x="30" y="54" width="16" height="24" rx="3" fill="#1E3278" />
-              <rect x="52" y="52" width="16" height="14" rx="3" fill="#DDE7FA" />
-              <path d="M62 12 C56 12 51 17 51 23 C51 31 62 40 62 40 C62 40 73 31 73 23 C73 17 68 12 62 12 Z" fill="#E04A38" />
-              <circle cx="62" cy="22" r="4" fill="#FFFFFF" />
-            </svg>
-          </div>
-
-          {/* Sweeping Bottom-Left Navy & Orange Wave Ribbon */}
-          <svg viewBox="0 0 600 220" className="bp-wave-drift absolute -bottom-8 -left-16 w-[360px] sm:w-[480px] lg:w-[600px] h-auto">
-            <path d="M0,90 C130,145 230,195 400,175 C490,165 550,195 600,220 L0,220 Z" fill="#F7A942" fillOpacity="0.48" />
-            <path d="M0,125 C110,160 200,195 340,220 L0,220 Z" fill="#0D1B4C" />
-          </svg>
-
-          {/* Sweeping Bottom-Right Apricot & Navy Wave Ribbon */}
+          {/* Right Ornate Heritage Palace Silhouette */}
           <svg
-            viewBox="0 0 600 220"
-            className="bp-wave-drift absolute -bottom-8 -right-16 w-[360px] sm:w-[480px] lg:w-[600px] h-auto"
-            style={{ animationDelay: '-4s' }}
+            viewBox="0 0 420 190"
+            className="hidden lg:block absolute top-6 right-0 w-[340px] xl:w-[400px] h-auto opacity-85"
           >
-            <path d="M600,75 C470,135 350,190 180,180 C95,175 45,200 0,220 L600,220 Z" fill="#F5A45B" fillOpacity="0.52" />
-            <path d="M600,120 C490,165 400,200 270,220 L600,220 Z" fill="#0D1B4C" />
+            <defs>
+              <linearGradient id="evtPalace" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#F5CFA0" />
+                <stop offset="100%" stopColor="#DCA26A" />
+              </linearGradient>
+            </defs>
+            <rect x="60" y="90" width="340" height="95" fill="url(#evtPalace)" />
+            <rect x="110" y="62" width="240" height="32" fill="#F0C28E" />
+            <rect x="180" y="38" width="96" height="145" fill="#F7DAB3" />
+            <path d="M200 38 Q228 6 256 38 Z" fill="#E6B27A" />
+            <rect x="128" y="34" width="28" height="150" fill="#DFAA74" />
+            <path d="M124 34 Q142 12 160 34 Z" fill="#E8B884" />
+            <rect x="296" y="28" width="32" height="156" fill="#DFAA74" />
+            <path d="M292 28 Q312 4 332 28 Z" fill="#E8B884" />
+            <g fill="#8F5D38" opacity="0.4">
+              <path d="M214 180 V120 Q228 102 242 120 V180 Z" />
+              <rect x="192" y="54" width="10" height="16" rx="5" />
+              <rect x="210" y="54" width="10" height="16" rx="5" />
+              <rect x="228" y="54" width="10" height="16" rx="5" />
+              <rect x="246" y="54" width="10" height="16" rx="5" />
+            </g>
           </svg>
         </div>
 
-        <div className="relative z-10 w-full max-w-[1380px] mx-auto px-4 sm:px-6 flex-1 min-h-0 flex flex-col justify-between">
-          <ScrollReveal className="flex-1 min-h-0 flex flex-col justify-between gap-3">
-            {/* Section Header with Top-Right Link */}
-            <div className="relative text-center max-w-3xl mx-auto md:max-w-none shrink-0">
-              <div className="max-w-3xl mx-auto">
-                <div className="inline-flex items-center gap-2 rounded-full bg-white/90 backdrop-blur-md border border-white shadow-[0_6px_20px_-6px_rgba(19,32,79,0.16)] px-3.5 py-1 text-xs font-bold text-[#13204F] mb-2">
-                  <Sparkles className="w-3.5 h-3.5 text-[#F58220]" />
+        {/* Main Content Container */}
+        <div className="relative z-10 w-[95%] mx-auto py-8 sm:py-10 space-y-7">
+          <ScrollReveal className="space-y-6">
+            {/* Top Dual Pill: Discover Opportunities + Explore all opportunities -> */}
+            <div className="flex flex-col items-center text-center">
+              <div className="inline-flex flex-wrap items-center justify-center rounded-full bg-white/95 backdrop-blur-md p-1 border border-white shadow-[0_10px_28px_rgba(23,45,104,0.12)] mb-4">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-display font-bold text-[#172D68]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#F47721]" />
                   <span>Discover Opportunities</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-[#8E94AC]" />
-                </div>
-
-                <div className="flex items-center justify-center gap-3 sm:gap-5">
-                  {/* Decorative Left Rays */}
-                  <svg viewBox="0 0 48 36" className="hidden sm:block w-9 h-7 shrink-0" aria-hidden="true">
-                    <path d="M6 6 L38 14 M2 18 L40 20 M10 30 L38 26" stroke="#F58220" strokeWidth="3.2" strokeLinecap="round" />
-                  </svg>
-                  <h2 className="text-2xl sm:text-3xl lg:text-[36px] font-display font-extrabold text-[#0F1B44] tracking-tight leading-tight">
-                    Events <span className="text-[#F58220]">•</span> Jobs <span className="text-[#F58220]">•</span> Local Hiring
-                  </h2>
-                  {/* Decorative Right Rays */}
-                  <svg viewBox="0 0 48 36" className="hidden sm:block w-9 h-7 shrink-0" aria-hidden="true">
-                    <path d="M42 6 L10 14 M46 18 L8 20 M38 30 L10 26" stroke="#F58220" strokeWidth="3.2" strokeLinecap="round" />
-                  </svg>
-                </div>
-
-                <p className="mt-1.5 text-xs sm:text-sm text-[#4A5374] font-medium">
-                  Stay informed, find opportunities and grow locally with BizPot
-                </p>
+                </span>
+                <Link
+                  to="/events"
+                  className="bp-btn-sheen inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-1.5 text-xs font-display font-bold shadow-sm hover:brightness-105 transition-all"
+                >
+                  <span>Explore all opportunities</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
               </div>
 
-              <Link
-                to="/listings"
-                className="mt-3 md:mt-0 md:absolute md:right-0 md:top-1 inline-flex items-center gap-1.5 rounded-full bg-white/92 hover:bg-white backdrop-blur-md border border-white shadow-[0_6px_20px_-6px_rgba(19,32,79,0.16)] px-4 py-1.5 text-xs font-bold text-[#13204F] hover:text-[#E2682B] transition-all hover:scale-[1.03]"
-              >
-                <span>Explore all opportunities</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#F58220]" />
-              </Link>
+              {/* Centered Heading with Orange Burst Rays */}
+              <div className="flex items-center justify-center gap-3 sm:gap-5">
+                <svg viewBox="0 0 44 34" className="hidden sm:block w-8 h-6 shrink-0" aria-hidden="true">
+                  <path d="M6 6 L36 13 M2 17 L38 19 M10 28 L36 24" stroke="#F47721" strokeWidth="3.2" strokeLinecap="round" />
+                </svg>
+                <h2 className="text-3xl sm:text-4xl lg:text-[42px] font-display font-extrabold text-[#172D68] tracking-tight leading-tight">
+                  Events in <span className="text-[#F47721]">{selectedCity}</span>
+                </h2>
+                <svg viewBox="0 0 44 34" className="hidden sm:block w-8 h-6 shrink-0" aria-hidden="true">
+                  <path d="M38 6 L8 13 M42 17 L6 19 M34 28 L8 24" stroke="#F47721" strokeWidth="3.2" strokeLinecap="round" />
+                </svg>
+              </div>
+
+              <p className="mt-1.5 text-xs sm:text-sm text-[#3B4463] font-medium max-w-xl">
+                Join exciting events, workshops, and local gatherings in your neighborhood
+              </p>
             </div>
 
-            {/* 3-Card Frosted Glass Stage (40% Events / 30% Remote Jobs / 30% Local Hiring) */}
-            <div className="relative flex-1 min-h-0 flex flex-col justify-center">
+            {/* 3-Card Events Carousel (NO Tab Bar, NO Time Counter) */}
+            <div className="relative pt-3">
               <button
                 type="button"
-                onClick={() => {
-                  setEvtCarIdx((i) => (i - 1 + Math.min(events.length, 5)) % Math.min(events.length, 5));
-                  setRemoteJobIdx((i) => (i - 1 + remoteJobs.length) % remoteJobs.length);
-                  setLocalProdIdx((i) => (i - 1 + Math.min(products.length, 5)) % Math.min(products.length, 5));
-                }}
-                aria-label="Previous opportunities"
-                className="hidden xl:flex absolute -left-5 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#13204F] shadow-xl border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
+                onClick={() =>
+                  setEvtCarIdx((i) => (i - 1 + Math.max(events.length, 1)) % Math.max(events.length, 1))
+                }
+                aria-label="Previous events"
+                className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setEvtCarIdx((i) => (i + 1) % Math.min(events.length, 5));
-                  setRemoteJobIdx((i) => (i + 1) % remoteJobs.length);
-                  setLocalProdIdx((i) => (i + 1) % Math.min(products.length, 5));
-                }}
-                aria-label="Next opportunities"
-                className="hidden xl:flex absolute -right-5 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#13204F] shadow-xl border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
+                onClick={() =>
+                  setEvtCarIdx((i) => (i + 1) % Math.max(events.length, 1))
+                }
+                aria-label="Next events"
+                className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
 
-              <div className="grid grid-cols-1 lg:grid-cols-[4fr_3fr_3fr] gap-5 items-stretch h-full">
-                {/* CARD 1: Upcoming Events */}
-                {events[evtCarIdx] && (
-                  <Tilt3DCard className="h-full">
-                    <div className="h-full rounded-[30px] bg-white/65 backdrop-blur-xl p-2.5 border border-white/90 shadow-[0_24px_56px_-16px_rgba(19,32,79,0.18)] flex flex-col">
-                      <div className="flex-1 rounded-[24px] bg-white p-4 flex flex-col justify-between shadow-xs border border-[#EEF1F8]">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch overflow-hidden py-4 px-1">
+                <AnimatePresence mode="popLayout" initial={false}>
+                {[0, 1, 2].map((offset) => {
+                  const seqKey = evtCarIdx + offset;
+                  const ev = events[seqKey % events.length];
+                  if (!ev) return null;
+                  const isFeatured = offset === 1;
+                  const [dayOrMonth, secondPart] = ev.date.split(' ');
+                  const monthLabel = secondPart ? dayOrMonth : 'DEC';
+                  const dayLabel = secondPart || dayOrMonth || '20';
+
+                  return (
+                    <motion.div
+                      key={seqKey}
+                      layout
+                      initial={{ opacity: 0, x: 48 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -48 }}
+                      transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+                      className={`h-full relative ${isFeatured ? 'lg:scale-[1.03] z-20' : 'z-10'}`}
+                    >
+                    <Tilt3DCard className="h-full relative">
+                      {isFeatured && (
+                        <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-1 text-[11px] font-display font-bold shadow-[0_8px_20px_rgba(244,119,33,0.4)] whitespace-nowrap">
+                          <span>Featured Event</span>
+                        </div>
+                      )}
+
+                      <article
+                        className={`h-full rounded-[24px] bg-white/96 backdrop-blur-xl p-3.5 flex flex-col justify-between transition-all ${
+                          isFeatured
+                            ? 'ring-2 ring-[#FF9B42] shadow-[0_26px_60px_-12px_rgba(244,119,33,0.3)]'
+                            : 'border border-white shadow-[0_20px_48px_-14px_rgba(23,45,104,0.16)]'
+                        }`}
+                      >
                         <div>
-                          {/* Banner Image + Floating Pill + Date Badge */}
-                          <div className="relative h-44 rounded-2xl overflow-hidden group">
-                            <AnimatePresence mode="wait">
-                              <motion.div
-                                key={events[evtCarIdx].id}
-                                initial={{ opacity: 0.4, scale: 1.05 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0.4 }}
-                                transition={{ duration: 0.5 }}
-                                className="w-full h-full"
-                              >
-                                <SafeImage
-                                  src={events[evtCarIdx].image}
-                                  alt={events[evtCarIdx].title}
-                                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                />
-                              </motion.div>
-                            </AnimatePresence>
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/15" />
+                          <div className="relative h-44 sm:h-48 rounded-[18px] overflow-hidden group">
+                            <SafeImage
+                              src={ev.image}
+                              alt={ev.title}
+                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#172D68]/55 via-transparent to-[#172D68]/20" />
 
-                            <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white px-3 py-1 text-[11px] font-bold shadow-md">
-                              <CalendarHeart className="w-3.5 h-3.5" />
-                              <span>Upcoming Events</span>
-                            </span>
-
-                            <Link
-                              to="/events"
-                              aria-label="Open events"
-                              className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white text-[#13204F] shadow-md flex items-center justify-center transition-transform hover:scale-110"
-                            >
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </Link>
-
-                            {/* Date Box Badge */}
-                            <div className="absolute bottom-3 right-3 rounded-xl bg-white/95 backdrop-blur-md px-2.5 py-1.5 text-center shadow-lg border border-white">
-                              <p className="text-sm font-display font-extrabold text-[#13204F] leading-none">
-                                {events[evtCarIdx].date.split(' ')[0] || '12'}
+                            <div className="absolute top-3 left-3 rounded-xl bg-white/95 backdrop-blur-md px-2.5 py-1.5 text-center shadow-md border border-white min-w-[46px]">
+                              <p className="text-[9px] font-display font-extrabold text-[#F47721] uppercase leading-none">
+                                {monthLabel}
                               </p>
-                              <p className="text-[10px] font-bold text-[#E2682B] uppercase mt-0.5">
-                                {events[evtCarIdx].date.split(' ')[1] || 'Dec'}
+                              <p className="text-lg font-display font-extrabold text-[#172D68] leading-tight">
+                                {dayLabel}
                               </p>
                             </div>
-                          </div>
 
-                          {/* Meta + Title + Description */}
-                          <div className="mt-3.5 flex items-center gap-3 text-[11px] font-semibold text-[#5B6280]">
-                            <span className="inline-flex items-center gap-1">
-                              <MapPin className="w-3.5 h-3.5 text-[#E2682B]" />
-                              {events[evtCarIdx].city}
+                            <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#172D68]/85 backdrop-blur-md text-white px-2.5 py-1 text-[10px] font-semibold shadow-sm">
+                              <MapPin className="w-3 h-3 text-[#FF9B42]" />
+                              <span>{ev.city}</span>
                             </span>
-                            <span className="text-[#D8CBB8]">|</span>
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5 text-[#E2682B]" />
-                              9:00 AM
+
+                            <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-md text-[#172D68] px-3 py-1 text-[10px] font-display font-bold shadow-md">
+                              <Users className="w-3 h-3 text-[#F47721]" />
+                              <span>{ev.interestedCount}+ Attendees</span>
                             </span>
                           </div>
 
-                          <h3 className="mt-2 text-base font-display font-bold text-[#0F1B44] leading-snug line-clamp-2">
-                            {events[evtCarIdx].title}
-                          </h3>
-                          <p className="mt-1.5 text-xs text-[#5B6280] leading-relaxed line-clamp-2">
-                            {events[evtCarIdx].description}
-                          </p>
+                          <div className="px-1.5 pt-3.5">
+                            <h3 className="text-base sm:text-lg font-display font-extrabold text-[#172D68] leading-snug line-clamp-1">
+                              {ev.title}
+                            </h3>
+                            <p className="mt-1 text-xs text-[#5B6280] line-clamp-1">
+                              {ev.description}
+                            </p>
+
+                            <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#5B6280]">
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-3.5 h-3.5 text-[#F47721]" />
+                                <span>{ev.time}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3.5 h-3.5 text-[#F47721]" />
+                                <span>{ev.city}</span>
+                              </span>
+                            </div>
+                          </div>
                         </div>
 
-                        {/* Footer */}
-                        <div className="mt-4 pt-3 border-t border-[#F0F2F7] flex items-center justify-between">
-                          <span className="inline-flex items-center rounded-full bg-[#E8F7EE] text-[#227D4C] px-3 py-1 text-xs font-bold tabular-nums">
-                            {events[evtCarIdx].price === 0 ? 'Free Entry' : formatINR(events[evtCarIdx].price)}
-                          </span>
+                        <div className="mt-4 pt-3 border-t border-[#EFE5D8] px-1.5 flex items-center justify-between gap-2">
                           <Link
                             to="/events"
-                            className="inline-flex items-center gap-1 text-xs font-bold text-[#13204F] hover:text-[#E2682B] transition-colors"
+                            className="bp-btn-sheen inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-2 text-xs font-display font-bold shadow-[0_8px_18px_rgba(244,119,33,0.3)] hover:brightness-105 transition-all"
                           >
-                            <span>View Event</span>
+                            <span>{isFeatured ? 'Book Your Pass' : 'Register Now'}</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </Link>
-                        </div>
-                      </div>
-                    </div>
-                  </Tilt3DCard>
-                )}
 
-                {/* CARD 2: Remote Jobs (Photo-free Structured Job Details + 3D Briefcase) */}
-                {currentRemoteJob && (
-                  <Tilt3DCard className="h-full relative">
-                    {/* Floating 3D Navy Briefcase on Top-Right */}
-                    <div className="bp-float-2 pointer-events-none hidden sm:block absolute -top-6 -right-3 z-30 w-16 h-16 drop-shadow-[0_14px_22px_rgba(19,32,79,0.38)]" aria-hidden="true">
-                      <svg viewBox="0 0 72 72" className="w-full h-full">
-                        <g transform="rotate(10 36 36)">
-                          <path d="M26 20 V15 C26 12 28.5 10 31.5 10 H40.5 C43.5 10 46 12 46 15 V20" fill="none" stroke="#13204F" strokeWidth="4" strokeLinecap="round" />
-                          <rect x="10" y="20" width="52" height="38" rx="9" fill="#1D3682" />
-                          <path d="M10 30 Q36 38 62 30 L62 24 Q36 20 10 24 Z" fill="#2A49A8" />
-                          <rect x="31" y="31" width="10" height="8" rx="2.5" fill="#F59E4B" />
-                        </g>
-                      </svg>
-                    </div>
-
-                    <div className="h-full lg:-translate-y-2 rounded-[30px] bg-white/85 backdrop-blur-xl p-2.5 border-2 border-[#4C6EF5]/45 shadow-[0_30px_70px_-14px_rgba(37,65,178,0.35)] flex flex-col">
-                      <div className="flex-1 rounded-[24px] bg-gradient-to-b from-white to-[#F6F8FF] p-4 sm:p-5 flex flex-col justify-between border border-[#E1E8FA]">
-                        <div>
-                          {/* Header Badges */}
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#1D3FA6] to-[#2955D9] text-white px-3 py-1 text-[11px] font-bold shadow-sm">
-                              <Briefcase className="w-3.5 h-3.5" />
-                              <span>Remote Jobs</span>
-                            </span>
-                            <span className="rounded-full bg-[#E8EEFC] text-[#1D3B96] px-2.5 py-0.5 text-[10px] font-bold tabular-nums">
-                              {currentRemoteJob.applicantsCount} applicants
-                            </span>
-                          </div>
-
-                          <AnimatePresence mode="wait">
-                            <motion.div
-                              key={currentRemoteJob.id}
-                              initial={{ opacity: 0, y: 8 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -8 }}
-                              transition={{ duration: 0.3 }}
-                              className="mt-3"
-                            >
-                              {/* Post Name & Company */}
-                              <h3 className="text-base sm:text-[17px] font-display font-extrabold text-[#0F1B44] leading-snug line-clamp-2">
-                                {currentRemoteJob.title}
-                              </h3>
-                              <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#2955D9]">
-                                <Building2 className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">{currentRemoteJob.companyName}</span>
-                              </p>
-
-                              {/* Structured 2x2 Job Details Grid */}
-                              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
-                                <div className="rounded-xl bg-white border border-[#E3E9F8] px-2.5 py-2">
-                                  <p className="text-[10px] font-medium text-[#6B7494] flex items-center gap-1">
-                                    <Globe className="w-3 h-3 text-[#2955D9]" /> Location
-                                  </p>
-                                  <p className="mt-0.5 font-bold text-[#0F1B44] truncate">{currentRemoteJob.location}</p>
-                                </div>
-                                <div className="rounded-xl bg-white border border-[#E3E9F8] px-2.5 py-2">
-                                  <p className="text-[10px] font-medium text-[#6B7494] flex items-center gap-1">
-                                    <Clock className="w-3 h-3 text-[#2955D9]" /> Timing
-                                  </p>
-                                  <p className="mt-0.5 font-bold text-[#0F1B44] truncate">{currentRemoteJob.type}</p>
-                                </div>
-                                <div className="rounded-xl bg-white border border-[#E3E9F8] px-2.5 py-2">
-                                  <p className="text-[10px] font-medium text-[#6B7494] flex items-center gap-1">
-                                    <Briefcase className="w-3 h-3 text-[#2955D9]" /> Experience
-                                  </p>
-                                  <p className="mt-0.5 font-bold text-[#0F1B44] truncate">{currentRemoteJob.experience}</p>
-                                </div>
-                                <div className="rounded-xl bg-[#EEF2FF] border border-[#D4DFFA] px-2.5 py-2">
-                                  <p className="text-[10px] font-medium text-[#2955D9] flex items-center gap-1">
-                                    <IndianRupee className="w-3 h-3" /> Salary / mo
-                                  </p>
-                                  <p className="mt-0.5 font-mono-num font-bold text-[#13204F] truncate">
-                                    {formatINR(currentRemoteJob.salaryMin)}–{formatINR(currentRemoteJob.salaryMax)}
-                                  </p>
-                                </div>
-                              </div>
-
-                              <p className="mt-2.5 text-xs text-[#5B6280] leading-relaxed line-clamp-2">
-                                {currentRemoteJob.description}
-                              </p>
-
-                              {/* Skills */}
-                              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                                {currentRemoteJob.skills.slice(0, 3).map((skill) => (
-                                  <span
-                                    key={skill}
-                                    className="rounded-md bg-[#E8EEFC] text-[#1D3B96] px-2 py-0.5 text-[10px] font-semibold"
-                                  >
-                                    {skill}
-                                  </span>
-                                ))}
-                              </div>
-                            </motion.div>
-                          </AnimatePresence>
-                        </div>
-
-                        {/* Footer */}
-                        <div className="mt-3 pt-2.5 border-t border-[#E3E9F8] flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-medium text-[#6B7494]">
-                            Posted {currentRemoteJob.postedDate}
-                          </span>
                           <Link
-                            to="/jobs"
-                            className="inline-flex items-center gap-1 text-xs font-bold text-[#13204F] hover:text-[#2955D9] transition-colors shrink-0"
+                            to="/events"
+                            className="inline-flex items-center gap-1 text-xs font-display font-bold text-[#172D68] hover:text-[#F47721] transition-colors"
                           >
-                            <span>Apply Now</span>
+                            <span>View Details</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </Link>
                         </div>
-                      </div>
-                    </div>
-                  </Tilt3DCard>
-                )}
-
-                {/* CARD 3: Local Jobs & Hiring (Photo-free Structured Job Details) */}
-                {currentLocalJob && (
-                  <Tilt3DCard className="h-full">
-                    <div className="h-full rounded-[30px] bg-white/75 backdrop-blur-xl p-2.5 border border-white/95 shadow-[0_24px_56px_-16px_rgba(19,32,79,0.18)] flex flex-col">
-                      <div className="flex-1 rounded-[24px] bg-gradient-to-b from-white to-[#F4FBF7] p-4 sm:p-5 flex flex-col justify-between border border-[#DCEFE4]">
-                        <div>
-                          {/* Header Badges */}
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#2E9E6B] to-[#1E7E53] text-white px-3 py-1 text-[11px] font-bold shadow-sm">
-                              <MapPin className="w-3.5 h-3.5" />
-                              <span>Local Hiring</span>
-                            </span>
-                            <span className="rounded-full bg-[#E8F7EE] text-[#227D4C] px-2.5 py-0.5 text-[10px] font-bold tabular-nums">
-                              {currentLocalJob.applicantsCount} applicants
-                            </span>
-                          </div>
-
-                          <AnimatePresence mode="wait">
-                            <motion.div
-                              key={currentLocalJob.id}
-                              initial={{ opacity: 0, y: 8 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -8 }}
-                              transition={{ duration: 0.3 }}
-                              className="mt-3"
-                            >
-                              {/* Post Name & Company */}
-                              <h3 className="text-base sm:text-[17px] font-display font-extrabold text-[#0F1B44] leading-snug line-clamp-2">
-                                {currentLocalJob.title}
-                              </h3>
-                              <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E7E53]">
-                                <Building2 className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">{currentLocalJob.companyName}</span>
-                              </p>
-
-                              {/* Structured 2x2 Job Details Grid */}
-                              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
-                                <div className="rounded-xl bg-white border border-[#DCEFE4] px-2.5 py-2">
-                                  <p className="text-[10px] font-medium text-[#6B7494] flex items-center gap-1">
-                                    <MapPin className="w-3 h-3 text-[#2E9E6B]" /> Location
-                                  </p>
-                                  <p className="mt-0.5 font-bold text-[#0F1B44] truncate">{currentLocalJob.location}</p>
-                                </div>
-                                <div className="rounded-xl bg-white border border-[#DCEFE4] px-2.5 py-2">
-                                  <p className="text-[10px] font-medium text-[#6B7494] flex items-center gap-1">
-                                    <Clock className="w-3 h-3 text-[#2E9E6B]" /> Timing
-                                  </p>
-                                  <p className="mt-0.5 font-bold text-[#0F1B44] truncate">{currentLocalJob.type}</p>
-                                </div>
-                                <div className="rounded-xl bg-white border border-[#DCEFE4] px-2.5 py-2">
-                                  <p className="text-[10px] font-medium text-[#6B7494] flex items-center gap-1">
-                                    <Briefcase className="w-3 h-3 text-[#2E9E6B]" /> Experience
-                                  </p>
-                                  <p className="mt-0.5 font-bold text-[#0F1B44] truncate">{currentLocalJob.experience}</p>
-                                </div>
-                                <div className="rounded-xl bg-[#E8F7EE] border border-[#C6E9D5] px-2.5 py-2">
-                                  <p className="text-[10px] font-medium text-[#1E7E53] flex items-center gap-1">
-                                    <IndianRupee className="w-3 h-3" /> Salary / mo
-                                  </p>
-                                  <p className="mt-0.5 font-mono-num font-bold text-[#0F1B44] truncate">
-                                    {formatINR(currentLocalJob.salaryMin)}–{formatINR(currentLocalJob.salaryMax)}
-                                  </p>
-                                </div>
-                              </div>
-
-                              <p className="mt-2.5 text-xs text-[#5B6280] leading-relaxed line-clamp-2">
-                                {currentLocalJob.description}
-                              </p>
-
-                              {/* Skills */}
-                              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                                {currentLocalJob.skills.slice(0, 3).map((skill) => (
-                                  <span
-                                    key={skill}
-                                    className="rounded-md bg-[#E8F7EE] text-[#1E7E53] px-2 py-0.5 text-[10px] font-semibold"
-                                  >
-                                    {skill}
-                                  </span>
-                                ))}
-                              </div>
-                            </motion.div>
-                          </AnimatePresence>
-                        </div>
-
-                        {/* Footer */}
-                        <div className="mt-3 pt-2.5 border-t border-[#DCEFE4] flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-medium text-[#6B7494]">
-                            Posted {currentLocalJob.postedDate}
-                          </span>
-                          <Link
-                            to="/jobs"
-                            className="inline-flex items-center gap-1 text-xs font-bold text-[#13204F] hover:text-[#1E7E53] transition-colors shrink-0"
-                          >
-                            <span>Apply Locally</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-                  </Tilt3DCard>
-                )}
+                      </article>
+                    </Tilt3DCard>
+                    </motion.div>
+                  );
+                })}
+                </AnimatePresence>
               </div>
             </div>
 
-            {/* Bottom Sync Dots + Grow Pill */}
-            <div className="shrink-0 w-full flex items-center justify-center relative py-1">
-              <div className="hidden lg:inline-flex items-center gap-2 rounded-full bg-[#0D1B4C]/92 text-white px-4 py-1.5 text-xs font-semibold shadow-lg border border-white/15 absolute left-0">
-                <TrendingUp className="w-3.5 h-3.5 text-[#F58220]" />
-                <span>Grow · Connect · Thrive</span>
-              </div>
-
+            {/* Carousel Dots + View All Events Button */}
+            <div className="flex flex-col items-center gap-3 pt-1">
               <div className="flex items-center gap-2">
                 {[0, 1, 2].map((dot) => (
                   <button
                     key={dot}
                     type="button"
-                    onClick={() => {
-                      setEvtCarIdx(dot % Math.min(events.length, 5));
-                      setRemoteJobIdx(dot % Math.max(remoteJobs.length, 1));
-                      setLocalProdIdx(dot % Math.min(products.length, 5));
-                    }}
-                    aria-label={`Opportunity slide ${dot + 1}`}
+                    onClick={() => setEvtCarIdx(dot % Math.max(events.length, 1))}
+                    aria-label={`Event slide ${dot + 1}`}
                     className={`h-2 rounded-full transition-all cursor-pointer ${
-                      evtCarIdx % 3 === dot ? 'w-6 bg-[#F58220]' : 'w-2 bg-[#B8C4E0] hover:bg-[#8FA2CC]'
+                      evtCarIdx % 3 === dot ? 'w-6 bg-[#F47721]' : 'w-2 bg-[#B8C4E0] hover:bg-[#8FA2CC]'
                     }`}
                   />
                 ))}
               </div>
+
+              <Link
+                to="/events"
+                className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-[#FFF9F0] text-[#172D68] border border-[#EBE4DA] shadow-[0_8px_22px_rgba(23,45,104,0.10)] px-6 py-2.5 text-xs sm:text-sm font-display font-bold transition-all hover:-translate-y-0.5"
+              >
+                <span>View All Events</span>
+                <ArrowRight className="w-4 h-4 text-[#F47721]" />
+              </Link>
+            </div>
+          </ScrollReveal>
+        </div>
+      </section>
+
+      {/* 6B. "JOBS IN AHMEDABAD" — Scenic Career Showcase (No Tab Bar, No Time Counter) */}
+      <section
+        id="home-jobs"
+        className="relative overflow-hidden py-10 sm:py-12 scroll-mt-24"
+      >
+        {/* Continuous Ambient Glows + Heritage Palace & Modern Skyline Accent */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden select-none" aria-hidden="true">
+          <FloatingGradientOrbs tone="navy" />
+          <BackgroundParticles variant="warm" count={6} />
+
+          {/* Right-Side Heritage Palace + Modern Skyline Accent */}
+          <svg
+            viewBox="0 0 520 190"
+            className="hidden lg:block absolute top-3 right-0 w-[420px] xl:w-[500px] h-auto opacity-85"
+          >
+            <defs>
+              <linearGradient id="jobPalaceGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#F5CFA0" />
+                <stop offset="100%" stopColor="#DDA46E" />
+              </linearGradient>
+            </defs>
+            <g fill="#C6D5EC" opacity="0.55">
+              <rect x="420" y="62" width="22" height="120" rx="2" />
+              <rect x="448" y="42" width="28" height="140" rx="2" />
+              <rect x="482" y="76" width="24" height="106" rx="2" />
+            </g>
+            <rect x="90" y="88" width="310" height="94" fill="url(#jobPalaceGrad)" />
+            <rect x="130" y="60" width="230" height="32" fill="#F0C28E" />
+            <rect x="195" y="38" width="96" height="144" fill="#F7DAB3" />
+            <path d="M214 38 Q243 8 272 38 Z" fill="#E6B27A" />
+            <rect x="148" y="34" width="26" height="148" fill="#DFAA74" />
+            <path d="M144 34 Q161 12 178 34 Z" fill="#E8B884" />
+            <rect x="310" y="30" width="28" height="152" fill="#DFAA74" />
+            <path d="M306 30 Q324 8 342 30 Z" fill="#E8B884" />
+            <g fill="#8F5D38" opacity="0.38">
+              <path d="M229 180 V120 Q243 102 257 120 V180 Z" />
+              <rect x="206" y="54" width="10" height="16" rx="5" />
+              <rect x="224" y="54" width="10" height="16" rx="5" />
+              <rect x="242" y="54" width="10" height="16" rx="5" />
+              <rect x="260" y="54" width="10" height="16" rx="5" />
+            </g>
+          </svg>
+        </div>
+
+        <div className="relative z-10 w-[95%] mx-auto space-y-6">
+          <ScrollReveal className="space-y-6">
+            {/* Header Row */}
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF0DF] border border-[#F47721]/25 px-3.5 py-1 text-xs font-display font-bold text-[#172D68]">
+                  <Briefcase className="w-3.5 h-3.5 text-[#F47721]" />
+                  <span>Local Job Opportunities</span>
+                </span>
+
+                <h2 className="mt-2.5 text-3xl sm:text-4xl lg:text-[42px] font-display font-extrabold text-[#172D68] tracking-tight leading-tight">
+                  Jobs in{' '}
+                  <span className="relative inline-block text-[#F47721]">
+                    {selectedCity}
+                    <svg
+                      viewBox="0 0 190 14"
+                      fill="none"
+                      className="absolute -bottom-1.5 left-0 w-full h-3 text-[#F47721]"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M3 10.5C50 2.5 128 1.5 187 8.5"
+                        stroke="currentColor"
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </span>
+                </h2>
+
+                <p className="mt-2 text-xs sm:text-sm text-[#4A5374] font-medium">
+                  Find your dream job or the right talent – locally!
+                </p>
+              </div>
+
+              <div className="hidden lg:block text-right pr-2">
+                <p className="text-base font-display font-extrabold italic text-[#172D68] leading-tight">
+                  Grow Your Career
+                  <br />
+                  <span className="text-[#F47721]">in {selectedCity}</span>
+                </p>
+              </div>
+            </div>
+
+            {/* Full-Width Pill Search Bar */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                navigate(jobQuery.trim() ? `/jobs?q=${encodeURIComponent(jobQuery.trim())}` : '/jobs');
+              }}
+              className="rounded-2xl md:rounded-full bg-white/95 backdrop-blur-md border border-white shadow-[0_14px_34px_rgba(23,45,104,0.10)] p-1.5 flex flex-col md:flex-row items-stretch md:items-center gap-2"
+            >
+              <div className="flex-1 flex items-center gap-2.5 px-3.5">
+                <Search className="w-4 h-4 text-[#7D859E] shrink-0" />
+                <input
+                  type="text"
+                  value={jobQuery}
+                  onChange={(e) => setJobQuery(e.target.value)}
+                  placeholder="Search for jobs (e.g. Developer, Marketing, etc.)..."
+                  className="w-full py-2 text-sm bg-transparent text-[#172D68] placeholder:text-[#8E94AC] focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCityModalOpen(true)}
+                className="inline-flex items-center justify-between md:justify-center gap-2 px-4 py-2 rounded-full bg-[#FFF9F0] border border-[#EBE4DA] text-xs font-display font-bold text-[#172D68] hover:border-[#F47721] cursor-pointer shrink-0"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#F47721]" />
+                  <span>{selectedCity}</span>
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-[#7D859E]" />
+              </button>
+
+              <button
+                type="submit"
+                className="bp-btn-sheen inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-6 py-2.5 text-xs sm:text-sm font-display font-bold shadow-[0_8px_20px_rgba(244,119,33,0.32)] hover:brightness-105 transition-all cursor-pointer shrink-0"
+              >
+                <span>Search Jobs</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+
+            {/* 3-Card Jobs Carousel (Moves One-by-One, NO Tab Bar) */}
+            <div className="relative pt-3">
+              <button
+                type="button"
+                onClick={() =>
+                  setJobCarIdx((i) => (i - 1 + Math.max(jobs.length, 1)) % Math.max(jobs.length, 1))
+                }
+                aria-label="Previous jobs"
+                className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setJobCarIdx((i) => (i + 1) % Math.max(jobs.length, 1))
+                }
+                aria-label="Next jobs"
+                className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch overflow-hidden py-4 px-1">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {[0, 1, 2].map((offset) => {
+                    const seqKey = jobCarIdx + offset;
+                    const job = jobs[seqKey % jobs.length];
+                    if (!job) return null;
+                    const isPopular = offset === 1;
+                    const isFeatured = offset === 0;
+
+                    return (
+                      <motion.div
+                        key={seqKey}
+                        layout
+                        initial={{ opacity: 0, x: 48 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -48 }}
+                        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+                        className={`h-full relative ${isPopular ? 'lg:scale-[1.03] z-20' : 'z-10'}`}
+                      >
+                        <Tilt3DCard className="h-full relative">
+                          {isPopular && (
+                            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-1 text-[11px] font-display font-bold shadow-[0_8px_20px_rgba(244,119,33,0.4)] whitespace-nowrap">
+                              <span>Most Popular</span>
+                            </div>
+                          )}
+
+                          <article
+                            className={`relative overflow-hidden h-full rounded-[24px] bg-white/96 backdrop-blur-xl p-5 flex flex-col justify-between transition-all ${
+                              isPopular
+                                ? 'ring-2 ring-[#FF9B42] shadow-[0_26px_60px_-12px_rgba(244,119,33,0.28)]'
+                                : 'border border-white shadow-[0_18px_44px_-14px_rgba(23,45,104,0.14)]'
+                            }`}
+                          >
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -right-4 bottom-6 w-28 h-28 rounded-2xl bg-gradient-to-br from-[#EEF2FC] to-[#FFF0DF]/60 opacity-55 rotate-6"
+                            />
+
+                            <div className="relative z-10">
+                              <div className="flex items-center justify-between gap-2">
+                                {isFeatured ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF0DF] text-[#F47721] px-2.5 py-0.5 text-[10px] font-display font-bold">
+                                    Featured Job
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FC] text-[#172D68] px-2.5 py-0.5 text-[10px] font-display font-bold">
+                                    {job.postedDate}
+                                  </span>
+                                )}
+
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[#ECF8F1] text-[#3E9B6B] px-2.5 py-0.5 text-[10px] font-bold">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>{job.type}</span>
+                                </span>
+                              </div>
+
+                              <div className="mt-3.5 flex items-center gap-2.5">
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#172D68] to-[#203C85] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                                  {job.companyName.slice(0, 2).toUpperCase()}
+                                </div>
+                                <p className="text-xs font-semibold text-[#5B6280] truncate">
+                                  {job.companyName}
+                                </p>
+                              </div>
+
+                              <h3 className="mt-3 text-lg font-display font-extrabold text-[#172D68] leading-snug line-clamp-1">
+                                {job.title}
+                              </h3>
+
+                              <div className="mt-2.5 space-y-1.5 text-xs text-[#5B6280]">
+                                <p className="flex items-center gap-1.5">
+                                  <MapPin className="w-3.5 h-3.5 text-[#172D68] shrink-0" />
+                                  <span className="truncate">{job.location}</span>
+                                </p>
+                                <p className="flex items-center gap-1.5">
+                                  <Briefcase className="w-3.5 h-3.5 text-[#172D68] shrink-0" />
+                                  <span>{job.experience}</span>
+                                </p>
+                                <p className="flex items-center gap-1.5 font-mono-num font-bold text-[#F47721]">
+                                  <IndianRupee className="w-3.5 h-3.5 shrink-0" />
+                                  <span>
+                                    {formatINR(job.salaryMin)} – {formatINR(job.salaryMax)}/mo
+                                  </span>
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="relative z-10 mt-4 pt-3 border-t border-[#EFE5D8] flex items-center justify-between gap-3">
+                              <p className="text-[11px] text-[#5B6280] line-clamp-2 flex-1">
+                                {job.description}
+                              </p>
+                              <Link
+                                to="/jobs"
+                                className="inline-flex items-center gap-1 text-xs font-display font-bold text-[#172D68] hover:text-[#F47721] transition-colors shrink-0"
+                              >
+                                <span>View Details</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </Link>
+                            </div>
+                          </article>
+                        </Tilt3DCard>
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
+            </div>
+
+            {/* Bottom Deep-Navy Stats & Post a Job Banner */}
+            <div className="relative overflow-hidden rounded-[22px] bg-gradient-to-r from-[#122254] via-[#172D68] to-[#203C85] border border-[#2C4BA0]/50 shadow-[0_20px_50px_rgba(23,45,104,0.28)] px-6 py-4 sm:px-8 sm:py-5 flex flex-col lg:flex-row items-center justify-between gap-5 text-white">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-6 sm:gap-8">
+                <div className="flex items-center gap-3 pr-6 sm:border-r border-white/15">
+                  <Users className="w-6 h-6 text-[#FF9B42] shrink-0" />
+                  <div>
+                    <p className="text-lg font-display font-extrabold leading-none">2,500+</p>
+                    <p className="text-[11px] text-white/75 mt-1">Job Openings</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 pr-6 lg:border-r border-white/15">
+                  <Building2 className="w-6 h-6 text-[#FF9B42] shrink-0" />
+                  <div>
+                    <p className="text-lg font-display font-extrabold leading-none">1,000+</p>
+                    <p className="text-[11px] text-white/75 mt-1">Companies</p>
+                  </div>
+                </div>
+
+                <div className="text-center sm:text-left">
+                  <p className="text-sm font-display font-bold">Find Better Opportunities</p>
+                  <p className="text-[11px] text-white/75">Build a brighter future with BizPot</p>
+                </div>
+              </div>
+
+              <Link
+                to="/register?type=vendor"
+                className="bp-btn-sheen inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-6 py-3 text-xs sm:text-sm font-display font-bold shadow-[0_10px_24px_rgba(244,119,33,0.4)] hover:brightness-105 transition-all shrink-0"
+              >
+                <Briefcase className="w-4 h-4" />
+                <span>Post a Job Free</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
           </ScrollReveal>
         </div>
       </section>
 
       {/* 7. HOW BIZPOT WORKS (3D Frosted Stepper + Path Toggle) */}
-      <section className="relative overflow-hidden py-10 sm:py-12 lg:py-14 bg-[#FFFCF7]">
-        {/* Animated Background Waves, Dot Grids, Paper Plane & Rising Bars */}
+      <section className="relative overflow-hidden py-10 sm:py-12 lg:py-14">
         <div className="pointer-events-none absolute inset-0 overflow-hidden select-none" aria-hidden="true">
-          <AmbientBackground mesh="ivory" orbTone="warm" particles="nodes" />
+          <AmbientBackground orbTone="warm" particles="nodes" />
           <div className="bp-aurora-1 absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full bg-[#FFE2C2]/45 blur-3xl" />
           <div className="bp-aurora-2 absolute top-1/4 -right-24 w-[440px] h-[440px] rounded-full bg-[#DCE6FF]/65 blur-3xl" />
           <div className="hidden md:block bp-dot-grid absolute top-10 left-8 w-28 h-20 opacity-40" />
@@ -1265,25 +1407,9 @@ export function HomePage() {
               <rect x="86" y="10" width="16" height="62" rx="4" fill="#1E3A8A" />
             </svg>
           </div>
-
-          {/* Sweeping Bottom-Left Navy & Orange Wave Ribbon */}
-          <svg viewBox="0 0 540 190" className="bp-wave-drift absolute -bottom-8 -left-16 w-[320px] sm:w-[440px] h-auto">
-            <path d="M0,70 C110,125 210,165 380,150 C450,145 500,170 540,190 L0,190 Z" fill="#F7A942" fillOpacity="0.45" />
-            <path d="M0,105 C95,140 180,170 300,190 L0,190 Z" fill="#0D1B4C" />
-          </svg>
-
-          {/* Sweeping Bottom-Right Orange & Navy Wave Ribbon */}
-          <svg
-            viewBox="0 0 540 190"
-            className="bp-wave-drift absolute -bottom-8 -right-16 w-[320px] sm:w-[440px] h-auto"
-            style={{ animationDelay: '-4s' }}
-          >
-            <path d="M540,65 C430,120 320,165 160,155 C85,150 40,170 0,190 L540,190 Z" fill="#F58220" fillOpacity="0.42" />
-            <path d="M540,115 C450,150 370,175 260,190 L540,190 Z" fill="#0D1B4C" />
-          </svg>
         </div>
 
-        <div className="relative z-10 max-w-[1240px] mx-auto px-4 sm:px-6">
+        <div className="relative z-10 w-[95%] mx-auto">
           <ScrollReveal>
             {/* Centered Section Header */}
             <div className="text-center max-w-2xl mx-auto mb-5">
@@ -1475,8 +1601,8 @@ export function HomePage() {
       </section>
 
       {/* 8. ANIMATED STATS COUNTER BAND */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#FFFCF7] to-[#FFF9F0] py-10 sm:py-12">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6">
+      <section className="relative overflow-hidden py-10 sm:py-12">
+        <div className="w-[95%] mx-auto">
           <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-r from-[#FFFCF7] via-[#FFF9F0] to-[#FFF0DF]/75 border border-[#EBE4DA] shadow-[0_14px_40px_rgba(23,45,104,0.06)] p-8 sm:p-10 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
             <FloatingGradientOrbs tone="warm" />
             <SectionGlow color="orange" position="center" />
@@ -1511,8 +1637,8 @@ export function HomePage() {
 
       {/* 9. BUILT FOR VENDORS AND SHOPPERS ALIKE */}
       <section className="relative overflow-hidden py-12 sm:py-14">
-        <AmbientBackground mesh="saas" orbTone="navy" particles="navy" />
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6">
+        <AmbientBackground orbTone="navy" particles="navy" />
+        <div className="relative z-10 w-[95%] mx-auto">
         <ScrollReveal>
           <div className="text-center max-w-2xl mx-auto mb-10">
             <p className="text-xs font-semibold text-[#E2682B]">Why neighborhoods trust BizPot</p>
@@ -1564,12 +1690,10 @@ export function HomePage() {
       </section>
 
       {/* 10. PRICING TEASER */}
-      <section className="relative overflow-hidden py-14 bg-[#FFFCF7]">
+      <section className="relative overflow-hidden py-14">
         <FloatingGradientOrbs tone="navy" />
         <SectionGlow color="orange" position="center" />
-        <SectionTransition edge="top" fromColor="rgba(255,252,247,0.85)" />
-        <SectionTransition edge="bottom" fromColor="rgba(255,249,240,0.85)" />
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6">
+        <div className="relative z-10 w-[95%] mx-auto">
           <ScrollReveal>
             <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
               <div>
@@ -1627,14 +1751,10 @@ export function HomePage() {
       </section>
 
       {/* 11. TESTIMONIALS SLIDER & FAQ ACCORDION */}
-      <section className="relative overflow-hidden py-16 bg-gradient-to-br from-[#FFF9F0] via-[#FFFCF7] to-[#FFF0DF]/65">
+      <section className="relative overflow-hidden py-16">
         <FloatingGradientOrbs tone="peach" />
-        <SectionTransition edge="top" fromColor="rgba(255,252,247,0.85)" />
         <BackgroundParticles variant="warm" count={4} />
-        <div aria-hidden="true" className="pointer-events-none absolute bottom-0 inset-x-0 opacity-65">
-          <AnimatedWave tone="peach" />
-        </div>
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10">
+        <div className="relative z-10 w-[95%] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10">
         {/* Testimonials */}
         <div className="lg:col-span-6">
           <p className="text-xs font-semibold text-[#E2682B]">Community stories</p>
@@ -1734,8 +1854,8 @@ export function HomePage() {
       </section>
 
       {/* 12. APP / NEWSLETTER BAND & BIG VENDOR CTA */}
-      <section className="relative overflow-hidden bg-[#FFFCF7] pt-6 pb-4">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 space-y-6">
+      <section className="relative overflow-hidden pt-6 pb-4">
+        <div className="w-[95%] mx-auto space-y-6">
           {/* Newsletter Band */}
           <div className="relative overflow-hidden rounded-[24px] bg-[#EEF2FC]/90 border border-[#172D68]/10 p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
             <FloatingGradientOrbs tone="lavender" />
@@ -1778,9 +1898,6 @@ export function HomePage() {
           <AnimatedMeshBackground variant="cta-navy" withSweep />
           <FloatingGradientOrbs tone="cta" />
           <BackgroundParticles variant="sparkles" count={6} />
-          <div aria-hidden="true" className="pointer-events-none absolute bottom-0 inset-x-0 opacity-60">
-            <AnimatedWave tone="navy" />
-          </div>
           <div className="relative z-10 max-w-2xl mx-auto">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF9B42]">
               <Store className="w-4 h-4" />

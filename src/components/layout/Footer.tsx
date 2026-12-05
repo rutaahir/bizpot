@@ -6,8 +6,6 @@ import { BIZPOT_LOGO } from '../../data/media';
 import { useApp } from '../../context/AppContext';
 import { Button } from '../ui/Primitives';
 import {
-  AnimatedMeshBackground,
-  AnimatedWave,
   BackgroundParticles,
   FloatingGradientOrbs,
 } from '../motion/BackgroundSystem';
@@ -28,13 +26,9 @@ export function Footer() {
 
   return (
     <footer className="relative overflow-hidden mt-16 pb-24 md:pb-10">
-      <AnimatedMeshBackground variant="footer" />
       <FloatingGradientOrbs tone="peach" />
       <BackgroundParticles variant="warm" count={4} />
-      <div aria-hidden="true" className="pointer-events-none absolute top-0 inset-x-0 opacity-55">
-        <AnimatedWave flip tone="peach" />
-      </div>
-      <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 pt-14 pb-8">
+      <div className="relative z-10 w-[95%] mx-auto pt-14 pb-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#EBE4DA]">
           {/* Brand Column */}
           <div className="lg:col-span-4 space-y-4">

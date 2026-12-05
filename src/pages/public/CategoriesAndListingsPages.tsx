@@ -109,7 +109,7 @@ export function CategoriesPage() {
           </svg>
         </div>
 
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 pt-2.5 pb-6 sm:pt-3 sm:pb-7">
+        <div className="relative z-10 w-[95%] mx-auto pt-2.5 pb-6 sm:pt-3 sm:pb-7">
           {/* Top Row: Pill Centered + Breadcrumb Right (Zero Extra Top Space) */}
           <div className="relative flex flex-col sm:flex-row items-center justify-center gap-2">
             <div className="inline-flex items-center gap-2 rounded-full bg-white/95 backdrop-blur-md border border-[#EBE4DA] shadow-[0_6px_20px_-6px_rgba(19,32,79,0.14)] px-3.5 py-1 text-xs font-bold text-[#13204F]">
@@ -228,7 +228,7 @@ export function CategoriesPage() {
       </section>
 
       {/* Full-Width 3-Column Horizontal 3D Category Cards (No Sidebar) */}
-      <section className="max-w-[1380px] mx-auto px-4 sm:px-6 py-10 sm:py-12">
+      <section className="w-[95%] mx-auto py-10 sm:py-12">
         {visible.length === 0 ? (
           <EmptyState
             title="No matching categories"
@@ -326,7 +326,7 @@ export function CategoryDetailPage() {
 
   if (!category) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-16">
+      <div className="w-[95%] mx-auto py-16">
         <EmptyState
           title="Category not found"
           description="We could not locate that category. Browse all active BizPot categories instead."
@@ -341,7 +341,7 @@ export function CategoryDetailPage() {
     <div>
       {/* Category Hero */}
       <section className="bp-mesh-bg border-b border-[#EBE4DA]">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
+        <div className="w-[95%] mx-auto py-10 sm:py-14">
           <Breadcrumb
             items={[
               { label: 'Home', to: '/' },
@@ -385,7 +385,7 @@ export function CategoryDetailPage() {
       </section>
 
       {/* Controls + Grid */}
-      <section className="max-w-[1380px] mx-auto px-4 sm:px-6 py-10">
+      <section className="w-[95%] mx-auto py-10">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-7">
           <div className="flex flex-wrap items-center gap-2">
             {['All Cities', selectedCity, 'Ahmedabad', 'Gandhinagar', 'Vadodara', 'Calangute']
@@ -671,7 +671,7 @@ export function ListingsPage() {
           </svg>
         </div>
 
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 pt-2.5 pb-6 sm:pt-3 sm:pb-7">
+        <div className="relative z-10 w-[95%] mx-auto pt-2.5 pb-6 sm:pt-3 sm:pb-7">
           <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'All Listings' }]} />
 
           <div className="mt-1.5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
@@ -761,7 +761,7 @@ export function ListingsPage() {
       </section>
 
       {/* Main Content Layout */}
-      <section className="max-w-[1380px] mx-auto px-4 sm:px-6 py-8">
+      <section className="w-[95%] mx-auto py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
           {/* Desktop Left Filter Sidebar */}
           <aside className="hidden lg:block lg:col-span-3 bp-card rounded-[24px] p-5 sticky top-24">
@@ -1046,7 +1046,7 @@ export function CityPage() {
           className="absolute inset-0 w-full h-full object-cover opacity-25"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#FFFBF6] via-[#FFFBF6]/90 to-[#FFF3E6]/75" />
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 py-12 sm:py-16">
+        <div className="relative z-10 w-[95%] mx-auto py-12 sm:py-16">
           <Breadcrumb
             items={[
               { label: 'Home', to: '/' },
@@ -1076,7 +1076,7 @@ export function CityPage() {
         </div>
       </section>
 
-      <section className="max-w-[1380px] mx-auto px-4 sm:px-6 py-12 space-y-12">
+      <section className="w-[95%] mx-auto py-12 space-y-12">
         <div>
           <h2 className="text-xl font-display font-bold text-[#1E2A5E] mb-4">
             Popular categories in {cityInfo.name}

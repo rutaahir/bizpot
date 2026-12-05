@@ -17,6 +17,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { Header } from '../components/layout/Header';
 import { Footer } from '../components/layout/Footer';
+import { FloatingQuickHub } from '../components/layout/FloatingQuickHub';
 import { Drawer } from '../components/ui/Overlays';
 import { PageTransition, RouteProgressBar } from '../components/motion/MotionPrimitives';
 
@@ -54,6 +55,8 @@ export function PublicLayout() {
       </main>
 
       <Footer />
+
+      <FloatingQuickHub />
 
       {/* Mobile Bottom Tab Bar (<= 15% mobile viewport height) */}
       <nav

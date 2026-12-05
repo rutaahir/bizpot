@@ -378,7 +378,7 @@ function CompareDrawer() {
             description="Tap the compare icon on any listing card to evaluate rating, pricing, amenities, and distance side by side."
           />
         ) : (
-          <div className="max-w-5xl mx-auto">
+          <div className="w-[95%] mx-auto">
             <div className="flex justify-end mb-4">
               <Button variant="ghost" size="sm" onClick={clearCompare}>
                 <Trash2 className="w-3.5 h-3.5" />
@@ -592,7 +592,6 @@ export function GlobalOverlays() {
       <CitySelectorModal />
       <RecentlyViewedDrawer />
       <CompareDrawer />
-      <CookieConsentBanner />
       <DemoPanel />
       <ToastContainer />
       <ConfettiOverlay />

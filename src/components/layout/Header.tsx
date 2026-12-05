@@ -146,7 +146,7 @@ export function Header({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
       {/* Top Animated Brand Accent Hairline */}
       <div className="h-[2.5px] w-full bg-gradient-to-r from-[#13204F] via-[#F58220] to-[#F2B33D]" />
 
-      <div className="max-w-[1400px] mx-auto px-3 sm:px-5 lg:px-6 h-16 md:h-[70px] flex items-center justify-between gap-2">
+      <div className="w-[95%] mx-auto h-16 md:h-[70px] flex items-center justify-between gap-2">
         {/* Left: Mobile Menu + Brand Logo */}
         <div className="flex items-center gap-2 shrink-0">
           <motion.button

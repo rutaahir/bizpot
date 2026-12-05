@@ -44,7 +44,7 @@ function generateCaptchaCode() {
 function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bp-mesh-bg p-4 sm:p-6 lg:p-8 flex items-center justify-center">
-      <div className="w-full max-w-[1200px] grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      <div className="w-[95%] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="hidden lg:block lg:col-span-6">
           <Auth3DScene />
         </div>
@@ -102,7 +102,7 @@ export function SignInPage() {
       <HeritageAuthBackdrop />
 
       {/* Main 2-Column Content */}
-      <div className="relative z-10 w-full max-w-[1220px] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+      <div className="relative z-10 w-[95%] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Left: Brand Story, Trust Pills & 3D Floating Hub Card */}
         <motion.div
           initial={{ opacity: 0, x: -20 }}
@@ -400,7 +400,7 @@ export function RegisterPage() {
     <div className="relative min-h-screen overflow-hidden bg-[#FFF9F0] flex items-center justify-center p-4 sm:p-6 lg:p-10 pb-16 lg:pb-20">
       <HeritageAuthBackdrop showBottomStats />
 
-      <div className="relative z-10 w-full max-w-[1220px] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+      <div className="relative z-10 w-[95%] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Left: Brand Story + 3 Trust Pills (No Phone Mockup) */}
         <motion.div
           initial={{ opacity: 0, x: -20 }}

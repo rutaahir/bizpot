@@ -54,7 +54,7 @@ export function PricingPage() {
   return (
     <div className="pb-16">
       <section className="bp-mesh-bg border-b border-[#EBE4DA]">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-12 text-center">
+        <div className="w-[95%] mx-auto py-12 text-center">
           <Badge variant="orange">Save up to 77% on Yearly Plans</Badge>
           <h1 className="mt-3 text-3xl sm:text-5xl font-display font-extrabold text-[#1E2A5E]">
             Simple, transparent vendor pricing
@@ -86,7 +86,7 @@ export function PricingPage() {
         </div>
       </section>
 
-      <section className="max-w-[1380px] mx-auto px-4 sm:px-6 py-12">
+      <section className="w-[95%] mx-auto py-12">
         {/* Plan Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {activePlans.map((plan) => (
@@ -212,7 +212,7 @@ export function AddListingPage() {
   return (
     <div className="pb-16">
       <section className="bp-mesh-bg border-b border-[#EBE4DA]">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-14 text-center">
+        <div className="w-[95%] mx-auto py-14 text-center">
           <Badge variant="orange">Zero Setup Fee</Badge>
           <h1 className="mt-3 text-3xl sm:text-5xl font-display font-extrabold text-[#1E2A5E] max-w-3xl mx-auto">
             Put your business on India&apos;s warmest neighborhood map
@@ -233,7 +233,7 @@ export function AddListingPage() {
         </div>
       </section>
 
-      <section className="max-w-[1380px] mx-auto px-4 sm:px-6 py-14">
+      <section className="w-[95%] mx-auto py-14">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {[
             { icon: Sparkles, title: 'All-in-one digital storefront', desc: 'Showcase gallery photos, video walkthroughs, working hours, amenities, brochure PDF, services, and products.' },
@@ -266,7 +266,7 @@ export function BookmarksPage() {
   const saved = bookmarks.map((id) => listings.find((l) => l.id === id)).filter(Boolean);
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-10">
+    <div className="w-[95%] mx-auto py-10">
       <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'Bookmarks' }]} />
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4 mb-8">
         <div>
@@ -306,7 +306,7 @@ export function RecentlyViewedPage() {
   const items = recentlyViewed.map((id) => listings.find((l) => l.id === id)).filter(Boolean);
 
   return (
-    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-10">
+    <div className="w-[95%] mx-auto py-10">
       <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'Recently Viewed' }]} />
       <h1 className="mt-4 text-3xl font-display font-extrabold text-[#1E2A5E] mb-8">
         Recently Viewed ({items.length})
@@ -327,7 +327,7 @@ export function SavedAlertsPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10">
+    <div className="w-[95%] mx-auto py-10">
       <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'Saved Search Alerts' }]} />
       <div className="mt-4 flex items-center justify-between gap-4 mb-8">
         <div>
@@ -430,7 +430,7 @@ export function ContactPage() {
           <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#FFFBF6]/85 to-transparent" />
         </div>
 
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 pt-5 pb-8 sm:pt-7 sm:pb-10 relative z-10">
+        <div className="w-[95%] mx-auto pt-5 pb-8 sm:pt-7 sm:pb-10 relative z-10">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
@@ -512,7 +512,7 @@ export function ContactPage() {
       {/* ================================================================
           MAIN CONTACT FORM + INFO CARDS + MAP SECTION
       ================================================================ */}
-      <section className="max-w-[1380px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10 relative">
+      <section className="w-[95%] mx-auto pt-8 sm:pt-10 relative">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
           {/* Left: Send us a message Form Card */}
           <motion.div
@@ -859,7 +859,7 @@ export function StaticContentPage({ slug }: { slug: CmsPageContent['slug'] }) {
   return (
     <div className="pb-16">
       <section className="bp-mesh-bg border-b border-[#EBE4DA]">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12">
+        <div className="w-[95%] mx-auto py-12">
           <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: page.title }]} />
           <h1 className="mt-4 text-3xl sm:text-4xl font-display font-extrabold text-[#1E2A5E]">{page.title}</h1>
           <p className="mt-2 text-sm sm:text-base text-[#5B6280] max-w-2xl">{page.subtitle}</p>
@@ -867,7 +867,7 @@ export function StaticContentPage({ slug }: { slug: CmsPageContent['slug'] }) {
         </div>
       </section>
 
-      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <section className="w-[95%] mx-auto py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Sticky Table of Contents */}
         <aside className="lg:col-span-4 bp-card rounded-[22px] p-5 lg:sticky lg:top-24">
           <p className="text-xs font-display font-bold text-[#1E2A5E] mb-3">On this page</p>
@@ -904,7 +904,7 @@ export function FaqPage() {
   const visible = faqs.filter((f) => (cat === 'All' ? true : f.category === cat));
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
+    <div className="w-[95%] mx-auto py-12">
       <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'Help & FAQ' }]} />
       <h1 className="mt-4 text-3xl sm:text-4xl font-display font-extrabold text-[#1E2A5E]">Help Center &amp; FAQs</h1>
       <p className="mt-2 text-sm text-[#5B6280]">Plain-language answers for neighborhood members and local business owners.</p>
@@ -954,7 +954,7 @@ export function FaqPage() {
 export function NotFoundPage() {
   const navigate = useNavigate();
   return (
-    <div className="max-w-xl mx-auto px-4 py-20 text-center">
+    <div className="w-[95%] mx-auto py-20 text-center">
       <LottieSticker kind="empty" className="w-36 h-36 mx-auto" />
       <p className="text-xs font-bold text-[#E2682B] mt-2">404 · Page Not Found</p>
       <h1 className="mt-2 text-3xl sm:text-4xl font-display font-extrabold text-[#1E2A5E]">

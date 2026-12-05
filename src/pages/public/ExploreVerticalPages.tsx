@@ -88,7 +88,7 @@ export function OffersPage() {
         {/* Ambient Left Glow */}
         <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#FFE2C2]/45 blur-3xl" aria-hidden="true" />
 
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 pt-3 pb-6 sm:pt-4 sm:pb-7">
+        <div className="relative z-10 w-[95%] mx-auto pt-3 pb-6 sm:pt-4 sm:pb-7">
           <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'Offers & Deals' }]} />
 
           <div className="mt-2.5 max-w-2xl">
@@ -143,7 +143,7 @@ export function OffersPage() {
         </div>
       </section>
 
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 space-y-6 mt-6">
+      <div className="w-[95%] mx-auto space-y-6 mt-6">
         {/* 2. AMAZING DEALS JUST FOR YOU TRUST BAR */}
         <div className="rounded-2xl bg-white/95 backdrop-blur-xl border border-white shadow-[0_14px_34px_-12px_rgba(19,32,79,0.12)] p-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-[#0F1B44] to-[#1D3173] text-white px-4 py-2.5 text-xs font-display font-bold shadow-sm shrink-0">
@@ -350,7 +350,7 @@ export function EventsPage() {
         {/* Ambient Left Glow */}
         <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#FFE2C2]/45 blur-3xl" aria-hidden="true" />
 
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 pt-3 pb-6 sm:pt-4 sm:pb-7">
+        <div className="relative z-10 w-[95%] mx-auto pt-3 pb-6 sm:pt-4 sm:pb-7">
           <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'Local Events' }]} />
 
           <div className="mt-2.5 max-w-2xl">
@@ -407,7 +407,7 @@ export function EventsPage() {
         </div>
       </section>
 
-      <section className="max-w-[1380px] mx-auto px-4 sm:px-6 pt-6 space-y-6">
+      <section className="w-[95%] mx-auto pt-6 space-y-6">
         {/* Filter Bar + Card / Calendar Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -749,7 +749,7 @@ export function JobsPage() {
 
         <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#FFE2C2]/45 blur-3xl" aria-hidden="true" />
 
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 pt-3 pb-6 sm:pt-4 sm:pb-7">
+        <div className="relative z-10 w-[95%] mx-auto pt-3 pb-6 sm:pt-4 sm:pb-7">
           <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'Local & Remote Jobs' }]} />
 
           <div className="mt-2.5 max-w-2xl">
@@ -810,7 +810,7 @@ export function JobsPage() {
         </div>
       </section>
 
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 space-y-6 mt-6">
+      <div className="w-[95%] mx-auto space-y-6 mt-6">
         {/* 2. 2-COLUMN HORIZONTAL JOB CARDS */}
         {paginated.length === 0 ? (
           <EmptyState
@@ -1050,7 +1050,7 @@ export function ServicesPage() {
 
         <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#FFE2C2]/45 blur-3xl" aria-hidden="true" />
 
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 pt-3 pb-6 sm:pt-4 sm:pb-7">
+        <div className="relative z-10 w-[95%] mx-auto pt-3 pb-6 sm:pt-4 sm:pb-7">
           <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'Trusted Local Services' }]} />
 
           <div className="mt-2.5 max-w-2xl">
@@ -1110,7 +1110,7 @@ export function ServicesPage() {
         </div>
       </section>
 
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 space-y-6 mt-6">
+      <div className="w-[95%] mx-auto space-y-6 mt-6">
         {/* 2. 3-COLUMN SERVICE CARDS */}
         {paginated.length === 0 ? (
           <EmptyState
@@ -1365,7 +1365,7 @@ export function ProductsPage() {
 
         <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#FFE2C2]/45 blur-3xl" aria-hidden="true" />
 
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 pt-3 pb-6 sm:pt-4 sm:pb-7">
+        <div className="relative z-10 w-[95%] mx-auto pt-3 pb-6 sm:pt-4 sm:pb-7">
           <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'Shop Local Makers & Stores' }]} />
 
           <div className="mt-2.5 max-w-2xl">
@@ -1425,7 +1425,7 @@ export function ProductsPage() {
         </div>
       </section>
 
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 space-y-6 mt-6">
+      <div className="w-[95%] mx-auto space-y-6 mt-6">
         {/* 2. TOOLBAR + FILTER SIDEBAR + 3-COLUMN PRODUCT GRID */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 rounded-full bg-white border border-[#EBE4DA] px-4 py-2 text-xs font-bold text-[#13204F] shadow-xs">

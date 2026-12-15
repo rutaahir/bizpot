@@ -1,38 +1,44 @@
-import React, { useEffect } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import React, { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { PublicLayout } from './layouts/PublicLayout';
 import { HomePage } from './pages/public/HomePage';
-import {
-  CategoriesPage,
-  CategoryDetailPage,
-  CityPage,
-  ListingsPage,
-} from './pages/public/CategoriesAndListingsPages';
-import { ListingDetailPage } from './pages/public/ListingDetailPage';
-import {
-  EventsPage,
-  JobsPage,
-  OffersPage,
-  ProductsPage,
-  ServicesPage,
-} from './pages/public/ExploreVerticalPages';
-import {
-  AddListingPage,
-  BookmarksPage,
-  ContactPage,
-  FaqPage,
-  NotFoundPage,
-  PricingPage,
-  RecentlyViewedPage,
-  SavedAlertsPage,
-  StaticContentPage,
-} from './pages/public/PricingAndInfoPages';
-import { ForgotPasswordPage, RegisterPage, SignInPage } from './pages/auth/AuthPages';
-import { UserDashboard } from './pages/user/UserDashboard';
-import { VendorDashboard } from './pages/vendor/VendorDashboard';
-import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { GlobalOverlays } from './components/layout/GlobalOverlays';
+import { PasscodeGate } from './components/auth/PasscodeGate';
+
+const CategoriesPage = lazy(() => import('./pages/public/CategoriesAndListingsPages').then((m) => ({ default: m.CategoriesPage })));
+const CategoryDetailPage = lazy(() => import('./pages/public/CategoriesAndListingsPages').then((m) => ({ default: m.CategoryDetailPage })));
+const CityPage = lazy(() => import('./pages/public/CategoriesAndListingsPages').then((m) => ({ default: m.CityPage })));
+const ListingsPage = lazy(() => import('./pages/public/CategoriesAndListingsPages').then((m) => ({ default: m.ListingsPage })));
+const ListingDetailPage = lazy(() => import('./pages/public/ListingDetailPage').then((m) => ({ default: m.ListingDetailPage })));
+const EventsPage = lazy(() => import('./pages/public/ExploreVerticalPages').then((m) => ({ default: m.EventsPage })));
+const JobsPage = lazy(() => import('./pages/public/ExploreVerticalPages').then((m) => ({ default: m.JobsPage })));
+const OffersPage = lazy(() => import('./pages/public/ExploreVerticalPages').then((m) => ({ default: m.OffersPage })));
+const ProductsPage = lazy(() => import('./pages/public/ExploreVerticalPages').then((m) => ({ default: m.ProductsPage })));
+const ServicesPage = lazy(() => import('./pages/public/ExploreVerticalPages').then((m) => ({ default: m.ServicesPage })));
+const BookmarksPage = lazy(() => import('./pages/public/PricingAndInfoPages').then((m) => ({ default: m.BookmarksPage })));
+const ContactPage = lazy(() => import('./pages/public/PricingAndInfoPages').then((m) => ({ default: m.ContactPage })));
+const FaqPage = lazy(() => import('./pages/public/PricingAndInfoPages').then((m) => ({ default: m.FaqPage })));
+const NotFoundPage = lazy(() => import('./pages/public/PricingAndInfoPages').then((m) => ({ default: m.NotFoundPage })));
+const PricingPage = lazy(() => import('./pages/public/PricingAndInfoPages').then((m) => ({ default: m.PricingPage })));
+const RecentlyViewedPage = lazy(() => import('./pages/public/PricingAndInfoPages').then((m) => ({ default: m.RecentlyViewedPage })));
+const SavedAlertsPage = lazy(() => import('./pages/public/PricingAndInfoPages').then((m) => ({ default: m.SavedAlertsPage })));
+const StaticContentPage = lazy(() => import('./pages/public/PricingAndInfoPages').then((m) => ({ default: m.StaticContentPage })));
+const ForgotPasswordPage = lazy(() => import('./pages/auth/AuthPages').then((m) => ({ default: m.ForgotPasswordPage })));
+const RegisterPage = lazy(() => import('./pages/auth/AuthPages').then((m) => ({ default: m.RegisterPage })));
+const SignInPage = lazy(() => import('./pages/auth/AuthPages').then((m) => ({ default: m.SignInPage })));
+const UserDashboard = lazy(() => import('./pages/user/UserDashboard').then((m) => ({ default: m.UserDashboard })));
+const VendorDashboard = lazy(() => import('./pages/vendor/VendorDashboard').then((m) => ({ default: m.VendorDashboard })));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const PublicBrochurePage = lazy(() => import('./pages/public/PublicBrochurePage').then((m) => ({ default: m.PublicBrochurePage })));
+
+function RouteFallback() {
+  return (
+    <div className="min-h-[50vh] flex flex-col items-center justify-center bg-[#FFF9F0]">
+      <div className="w-8 h-8 rounded-full border-3 border-[#E2682B] border-t-transparent animate-spin" />
+    </div>
+  );
+}
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -44,9 +50,11 @@ function ScrollToTop() {
 
 export default function App() {
   return (
-    <AppProvider>
+    <PasscodeGate>
+      <AppProvider>
       <BrowserRouter>
         <ScrollToTop />
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           {/* Public Website Routes */}
           <Route element={<PublicLayout />}>
@@ -66,7 +74,7 @@ export default function App() {
 
             {/* Utility, Pricing & Info Pages */}
             <Route path="/pricing" element={<PricingPage />} />
-            <Route path="/add-listing" element={<AddListingPage />} />
+            <Route path="/add-listing" element={<Navigate to="/register?type=vendor" replace />} />
             <Route path="/bookmarks" element={<BookmarksPage />} />
             <Route path="/recently-viewed" element={<RecentlyViewedPage />} />
             <Route path="/saved-alerts" element={<SavedAlertsPage />} />
@@ -88,6 +96,9 @@ export default function App() {
           <Route path="/user" element={<UserDashboard />} />
           <Route path="/user/:section" element={<UserDashboard />} />
 
+          {/* Public Digital Brochure */}
+          <Route path="/brochure/:slug" element={<PublicBrochurePage />} />
+
           {/* Vendor Dashboard */}
           <Route path="/vendor" element={<VendorDashboard />} />
           <Route path="/vendor/:section" element={<VendorDashboard />} />
@@ -96,8 +107,10 @@ export default function App() {
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/:section" element={<AdminDashboard />} />
         </Routes>
+        </Suspense>
         <GlobalOverlays />
       </BrowserRouter>
     </AppProvider>
+    </PasscodeGate>
   );
 }

@@ -27,10 +27,12 @@ import {
   Sparkles,
   Star,
   Tag,
+  Upload,
   Wrench,
   Zap,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { apiPost } from '../../api/client';
 import type { EventItem, JobItem, ProductItem, ServiceItem } from '../../data/types';
 import { formatINR } from '../../utils/bizpotRules';
 import { Badge, Breadcrumb, Button, Chip, Input, Select, Textarea } from '../../components/ui/Primitives';
@@ -41,10 +43,14 @@ import { Tilt3DCard } from '../../components/motion/MotionPrimitives';
 // OFFERS PAGE
 // =========================================================================
 export function OffersPage() {
-  const { offers, addToast } = useApp();
+  const { offers, addToast, selectedCity } = useApp();
   const navigate = useNavigate();
-  const [city, setCity] = useState('All');
+  const [city, setCity] = useState(selectedCity === 'All Cities' ? 'All' : selectedCity);
   const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    setCity(selectedCity === 'All Cities' ? 'All' : selectedCity);
+  }, [selectedCity]);
 
   const activeOffers = useMemo(() => offers.filter((o) => o.active), [offers]);
 
@@ -127,11 +133,10 @@ export function OffersPage() {
                     key={c}
                     type="button"
                     onClick={() => setCity(c)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                      active
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${active
                         ? 'bg-[#13204F] text-white shadow-sm'
                         : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
-                    }`}
+                      }`}
                   >
                     {c !== 'All' && <MapPin className={`w-3 h-3 ${active ? 'text-[#F59E4B]' : 'text-[#F06B22]'}`} />}
                     <span>{c}</span>
@@ -214,11 +219,10 @@ export function OffersPage() {
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-[#0F1B44]/55 via-transparent to-transparent" />
                       <span
-                        className={`absolute top-3 left-3 rounded-full px-3 py-1 text-[11px] font-bold text-white shadow-md ${
-                          idx % 3 === 1
+                        className={`absolute top-3 left-3 rounded-full px-3 py-1 text-[11px] font-bold text-white shadow-md ${idx % 3 === 1
                             ? 'bg-[#13204F]'
                             : 'bg-gradient-to-r from-[#F58220] to-[#E25A1D]'
-                        }`}
+                          }`}
                       >
                         {o.badge}
                       </span>
@@ -302,9 +306,13 @@ export function OffersPage() {
 // EVENTS PAGE (Date Filter + List & Calendar View)
 // =========================================================================
 export function EventsPage() {
-  const { events, interestedEventIds, toggleInterestedEvent, addToast } = useApp();
-  const [city, setCity] = useState('All');
+  const { events, interestedEventIds, toggleInterestedEvent, addToast, selectedCity } = useApp();
+  const [city, setCity] = useState(selectedCity === 'All Cities' ? 'All' : selectedCity);
   const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    setCity(selectedCity === 'All Cities' ? 'All' : selectedCity);
+  }, [selectedCity]);
   const [catFilter, setCatFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState<'all' | 'this-week' | 'free'>('all');
   const [view, setView] = useState<'grid' | 'calendar'>('grid');
@@ -393,11 +401,10 @@ export function EventsPage() {
                   key={cat}
                   type="button"
                   onClick={() => setCatFilter(cat)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                    catFilter === cat
+                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${catFilter === cat
                       ? 'bg-[#13204F] text-white shadow-sm'
                       : 'bg-white/90 hover:bg-white text-[#4A5374] border border-[#EBE4DA]'
-                  }`}
+                    }`}
                 >
                   {cat}
                 </button>
@@ -426,18 +433,16 @@ export function EventsPage() {
             <button
               type="button"
               onClick={() => setView('grid')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
-                view === 'grid' ? 'bg-[#13204F] text-white' : 'text-[#5B6280]'
-              }`}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${view === 'grid' ? 'bg-[#13204F] text-white' : 'text-[#5B6280]'
+                }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" /> Card
             </button>
             <button
               type="button"
               onClick={() => setView('calendar')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
-                view === 'calendar' ? 'bg-[#13204F] text-white' : 'text-[#5B6280]'
-              }`}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${view === 'calendar' ? 'bg-[#13204F] text-white' : 'text-[#5B6280]'
+                }`}
             >
               <Calendar className="w-3.5 h-3.5" /> Calendar View
             </button>
@@ -462,9 +467,8 @@ export function EventsPage() {
                 return (
                   <div
                     key={day}
-                    className={`min-h-[88px] rounded-2xl p-2 border text-left ${
-                      dayEvents.length > 0 ? 'bg-[#FFF3E6]/75 border-[#E2682B]/35' : 'bg-[#FFFBF6] border-[#EBE4DA]'
-                    }`}
+                    className={`min-h-[88px] rounded-2xl p-2 border text-left ${dayEvents.length > 0 ? 'bg-[#FFF3E6]/75 border-[#E2682B]/35' : 'bg-[#FFFBF6] border-[#EBE4DA]'
+                      }`}
                   >
                     <p className="text-xs font-bold text-[#1E2A5E] tabular-nums">{day}</p>
                     <div className="mt-1 space-y-1">
@@ -523,9 +527,8 @@ export function EventsPage() {
                           type="button"
                           onClick={() => toggleInterestedEvent(ev.id)}
                           aria-label={interested ? 'Remove interest' : 'Mark interested'}
-                          className={`absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center shadow-md cursor-pointer transition-transform hover:scale-110 ${
-                            interested ? 'bg-[#E2682B] text-white' : 'bg-white/90 text-[#13204F]'
-                          }`}
+                          className={`absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center shadow-md cursor-pointer transition-transform hover:scale-110 ${interested ? 'bg-[#E2682B] text-white' : 'bg-white/90 text-[#13204F]'
+                            }`}
                         >
                           <Heart className={`w-4 h-4 ${interested ? 'fill-current' : ''}`} />
                         </button>
@@ -562,11 +565,10 @@ export function EventsPage() {
                       <button
                         type="button"
                         onClick={() => toggleInterestedEvent(ev.id)}
-                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold border transition-colors cursor-pointer ${
-                          interested
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold border transition-colors cursor-pointer ${interested
                             ? 'bg-[#FFF3E6] border-[#F58220] text-[#E25A1D]'
                             : 'bg-[#F6F8FD] hover:bg-[#FFF3E6] border-[#E5EAF5] text-[#13204F]'
-                        }`}
+                          }`}
                       >
                         {interested ? <Check className="w-3.5 h-3.5" /> : <span>+</span>}
                         <span>{interested ? 'Interested' : 'Interested'}</span>
@@ -575,11 +577,10 @@ export function EventsPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedEvent(ev)}
-                        className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-                          idx === 0
+                        className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${idx === 0
                             ? 'bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white shadow-sm hover:brightness-105'
                             : 'bg-[#F6F8FD] hover:bg-[#13204F] text-[#13204F] hover:text-white'
-                        }`}
+                          }`}
                       >
                         <span>View Details</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -676,25 +677,33 @@ export function EventsPage() {
 // JOBS PAGE (Type / Salary / Experience Filters + Apply Modal)
 // =========================================================================
 export function JobsPage() {
-  const { jobs, capabilities, submitJobApplication, userProfile, addToast } = useApp();
+  const { jobs, capabilities, submitJobApplication, userProfile, addToast, selectedCity } = useApp();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [jobType, setJobType] = useState('All');
   const [page, setPage] = useState(1);
   const [applyJob, setApplyJob] = useState<JobItem | null>(null);
-  const [resumeName, setResumeName] = useState('Aarav_Kulkarni_Resume_2026.pdf');
+  const [resumeName, setResumeName] = useState('');
+  const [resumeUrl, setResumeUrl] = useState('');
+  const [resumeUploading, setResumeUploading] = useState(false);
+  const [expYears, setExpYears] = useState('');
+  const [availability, setAvailability] = useState('Immediate');
+  const [portfolioUrl, setPortfolioUrl] = useState('');
   const [coverNote, setCoverNote] = useState('');
   const [appliedDone, setAppliedDone] = useState(false);
 
   const filtered = useMemo(() => {
     return jobs.filter((j) => {
+      if (selectedCity && selectedCity !== 'All Cities') {
+        if (!j.location.toLowerCase().includes(selectedCity.toLowerCase())) return false;
+      }
       if (query && !`${j.title} ${j.companyName} ${j.location} ${j.skills.join(' ')}`.toLowerCase().includes(query.toLowerCase())) {
         return false;
       }
       if (jobType !== 'All' && j.type !== jobType) return false;
       return true;
     });
-  }, [jobType, jobs, query]);
+  }, [jobType, jobs, query, selectedCity]);
 
   const pageSize = 10;
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -708,23 +717,62 @@ export function JobsPage() {
     '/images/lifestyle-modern-interior.jpg',
   ];
 
+  const handleResumeUpload = async (file: File) => {
+    setResumeUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await apiPost<{ url?: string }>('/media/', fd);
+      setResumeName(file.name);
+      setResumeUrl(res?.url || '');
+      addToast('Resume uploaded', file.name, 'success');
+    } catch {
+      addToast('Failed to upload resume. Please try again.', undefined, 'warning');
+    } finally {
+      setResumeUploading(false);
+    }
+  };
+
   const handleApply = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!applyJob || !coverNote.trim()) return;
+    if (!applyJob) return;
+    if (!resumeName.trim()) {
+      addToast('Please upload your resume (PDF/DOC)', undefined, 'warning');
+      return;
+    }
+    if (!coverNote.trim()) {
+      addToast('Please add a short cover note', undefined, 'warning');
+      return;
+    }
+    const metaLines = [
+      expYears.trim() ? `Experience: ${expYears.trim()}` : '',
+      availability ? `Availability: ${availability}` : '',
+      portfolioUrl.trim() ? `Portfolio / LinkedIn: ${portfolioUrl.trim()}` : '',
+      resumeUrl ? `Resume File: ${resumeUrl}` : '',
+    ].filter(Boolean);
+    const finalCoverNote = metaLines.length
+      ? `${metaLines.join(' | ')}\n\n${coverNote.trim()}`
+      : coverNote.trim();
+
     submitJobApplication({
       jobId: applyJob.id,
       applicantName: `${userProfile.firstName} ${userProfile.lastName}`,
       applicantEmail: userProfile.email,
       applicantPhone: userProfile.phone,
-      resumeName,
-      coverNote: coverNote.trim(),
+      resumeName: resumeName.trim(),
+      coverNote: finalCoverNote,
     });
     setAppliedDone(true);
+    setResumeName('');
+    setResumeUrl('');
+    setExpYears('');
+    setPortfolioUrl('');
+    setAvailability('Immediate');
     setCoverNote('');
     setTimeout(() => {
       setAppliedDone(false);
       setApplyJob(null);
-    }, 1800);
+    }, 8000);
   };
 
   return (
@@ -794,11 +842,10 @@ export function JobsPage() {
                       setJobType(t);
                       setPage(1);
                     }}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                      active
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${active
                         ? 'bg-[#13204F] text-white shadow-sm'
                         : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
-                    }`}
+                      }`}
                   >
                     <Briefcase className={`w-3 h-3 ${active ? 'text-[#F59E4B]' : 'text-[#F06B22]'}`} />
                     <span>{t}</span>
@@ -824,7 +871,7 @@ export function JobsPage() {
             }}
           />
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {paginated.map((j, idx) => (
               <Tilt3DCard key={j.id} className="h-full">
                 <article className="h-full sm:h-[180px] rounded-[24px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_40px_-14px_rgba(19,32,79,0.14)] p-3.5 sm:p-4 flex flex-col sm:flex-row gap-4 group">
@@ -927,9 +974,8 @@ export function JobsPage() {
                   key={p}
                   type="button"
                   onClick={() => setPage(p)}
-                  className={`w-8 h-8 rounded-full text-xs font-bold cursor-pointer transition-colors ${
-                    page === p ? 'bg-[#13204F] text-white' : 'bg-white border border-[#EBE4DA] text-[#13204F]'
-                  }`}
+                  className={`w-8 h-8 rounded-full text-xs font-bold cursor-pointer transition-colors ${page === p ? 'bg-[#13204F] text-white' : 'bg-white border border-[#EBE4DA] text-[#13204F]'
+                    }`}
                 >
                   {p}
                 </button>
@@ -975,19 +1021,116 @@ export function JobsPage() {
         </div>
       </div>
 
-      <Modal open={Boolean(applyJob)} onClose={() => setApplyJob(null)} title={`Apply for ${applyJob?.title || ''}`} subtitle={applyJob?.companyName}>
+      <Modal
+        open={Boolean(applyJob)}
+        onClose={() => {
+          setApplyJob(null);
+          setAppliedDone(false);
+        }}
+        title={`Apply for ${applyJob?.title || ''}`}
+        subtitle={applyJob?.companyName}
+      >
         {appliedDone ? (
-          <div className="py-8 text-center">
+          <div className="py-7 px-4 text-center rounded-2xl bg-[#ECFDF5] border border-[#3E9B6B]/25">
             <LottieSticker kind="success" loop={false} className="w-24 h-24 mx-auto" />
-            <p className="text-base font-display font-bold text-[#3E9B6B] mt-2">Application Sent!</p>
+            <h3 className="text-lg font-display font-bold text-[#1E2A5E] mt-2">Application Submitted!</h3>
+            <p className="text-xs text-[#5B6280] mt-1">
+              Your resume and details have been sent to {applyJob?.companyName}. Track live status in your User Dashboard.
+            </p>
+            <div className="mt-4">
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setAppliedDone(false);
+                  setApplyJob(null);
+                }}
+              >
+                Done
+              </Button>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleApply} className="space-y-4">
-            <Input label="Resume upload (PDF)" value={resumeName} onChange={(e) => setResumeName(e.target.value)} required />
-            <Textarea label="Cover note" value={coverNote} onChange={(e) => setCoverNote(e.target.value)} placeholder="Why are you a great fit for this role?" required />
+            <div>
+              <label className="block text-xs font-semibold text-[#1B2140] mb-1.5">
+                Resume / CV (PDF, DOC, DOCX) <span className="text-[#C9423B]">*</span>
+              </label>
+              <label className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#D8CBB8] bg-[#FFFBF6] hover:border-[#E2682B]/60 px-4 py-4 cursor-pointer transition-colors">
+                <Upload className="w-5 h-5 text-[#E2682B]" />
+                <span className="text-xs font-semibold text-[#1E2A5E] text-center">
+                  {resumeUploading
+                    ? 'Uploading resume...'
+                    : resumeName
+                      ? resumeName
+                      : 'Click to upload your resume (PDF, DOC, DOCX)'}
+                </span>
+                <span className="text-[11px] text-[#5B6280]">
+                  {resumeName ? 'Click to replace file' : 'Max 10 MB'}
+                </span>
+                <input
+                  type="file"
+                  accept=".pdf,.doc,.docx"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handleResumeUpload(file);
+                  }}
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label="Relevant experience"
+                value={expYears}
+                onChange={(e) => setExpYears(e.target.value)}
+                placeholder="e.g. 2 years"
+              />
+              <div>
+                <label className="block text-xs font-semibold text-[#1B2140] mb-1.5">
+                  Availability / Notice period
+                </label>
+                <select
+                  value={availability}
+                  onChange={(e) => setAvailability(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-[#EBE4DA] bg-white text-xs text-[#1B2140] focus:outline-none focus:ring-2 focus:ring-[#E2682B]/30"
+                >
+                  <option value="Immediate">Immediate</option>
+                  <option value="15 days">15 days</option>
+                  <option value="30 days">30 days</option>
+                  <option value="60 days">60 days</option>
+                </select>
+              </div>
+            </div>
+
+            <Input
+              label="Portfolio / LinkedIn URL (optional)"
+              type="url"
+              value={portfolioUrl}
+              onChange={(e) => setPortfolioUrl(e.target.value)}
+              placeholder="https://linkedin.com/in/yourprofile"
+            />
+
+            <Textarea
+              label="Cover note"
+              value={coverNote}
+              onChange={(e) => setCoverNote(e.target.value)}
+              placeholder="Why are you a great fit for this role?"
+              required
+            />
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setApplyJob(null)}>Cancel</Button>
-              <Button type="submit" variant="primary">Submit Application</Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setApplyJob(null);
+                  setAppliedDone(false);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" disabled={resumeUploading}>
+                {resumeUploading ? 'Uploading...' : 'Submit Application'}
+              </Button>
             </div>
           </form>
         )}
@@ -1000,7 +1143,7 @@ export function JobsPage() {
 // SERVICES PAGE
 // =========================================================================
 export function ServicesPage() {
-  const { services, listings, capabilities, submitInquiry, userProfile, addToast } = useApp();
+  const { services, listings, capabilities, submitInquiry, userProfile, addToast, selectedCity } = useApp();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [catFilter, setCatFilter] = useState('All Services');
@@ -1012,6 +1155,10 @@ export function ServicesPage() {
 
   const filtered = useMemo(() => {
     return services.filter((s) => {
+      if (selectedCity && selectedCity !== 'All Cities') {
+        const parent = listings.find((l) => l.id === s.listingId);
+        if (parent && parent.city.toLowerCase() !== selectedCity.toLowerCase()) return false;
+      }
       if (query && !`${s.title} ${s.category} ${s.description}`.toLowerCase().includes(query.toLowerCase())) {
         return false;
       }
@@ -1021,7 +1168,7 @@ export function ServicesPage() {
       }
       return true;
     });
-  }, [catFilter, query, services]);
+  }, [catFilter, listings, query, selectedCity, services]);
 
   const pageSize = 9;
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -1094,11 +1241,10 @@ export function ServicesPage() {
                       setCatFilter(c);
                       setPage(1);
                     }}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                      active
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${active
                         ? 'bg-[#13204F] text-white shadow-sm'
                         : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
-                    }`}
+                      }`}
                   >
                     <Wrench className={`w-3 h-3 ${active ? 'text-[#F59E4B]' : 'text-[#F06B22]'}`} />
                     <span>{c}</span>
@@ -1140,13 +1286,12 @@ export function ServicesPage() {
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#0F1B44]/40 via-transparent to-transparent" />
                         <span
-                          className={`absolute top-3 left-3 rounded-full px-3 py-1 text-[11px] font-bold shadow-md ${
-                            idx % 3 === 2
+                          className={`absolute top-3 left-3 rounded-full px-3 py-1 text-[11px] font-bold shadow-md ${idx % 3 === 2
                               ? 'bg-[#E8F7EE] text-[#1E7E53]'
                               : idx % 3 === 0
-                              ? 'bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white'
-                              : 'bg-white/95 text-[#13204F]'
-                          }`}
+                                ? 'bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white'
+                                : 'bg-white/95 text-[#13204F]'
+                            }`}
                         >
                           {badge}
                         </span>
@@ -1224,9 +1369,8 @@ export function ServicesPage() {
                 key={p}
                 type="button"
                 onClick={() => setPage(p)}
-                className={`w-8 h-8 rounded-full text-xs font-bold cursor-pointer transition-colors ${
-                  page === p ? 'bg-[#13204F] text-white' : 'bg-white border border-[#EBE4DA] text-[#13204F]'
-                }`}
+                className={`w-8 h-8 rounded-full text-xs font-bold cursor-pointer transition-colors ${page === p ? 'bg-[#13204F] text-white' : 'bg-white border border-[#EBE4DA] text-[#13204F]'
+                  }`}
               >
                 {p}
               </button>
@@ -1303,12 +1447,16 @@ export function ServicesPage() {
 // PRODUCTS PAGE (Price Range + Sort + Detail Modal)
 // =========================================================================
 export function ProductsPage() {
-  const { products, capabilities, submitInquiry, userProfile, addToast } = useApp();
+  const { products, capabilities, submitInquiry, userProfile, addToast, selectedCity } = useApp();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [catFilter, setCatFilter] = useState('All Products');
-  const [cityFilter, setCityFilter] = useState('All');
+  const [cityFilter, setCityFilter] = useState(selectedCity === 'All Cities' ? 'All' : selectedCity);
   const [offersOnly, setOffersOnly] = useState(false);
+
+  useEffect(() => {
+    setCityFilter(selectedCity === 'All Cities' ? 'All' : selectedCity);
+  }, [selectedCity]);
   const [maxPrice, setMaxPrice] = useState(6000);
   const [sort, setSort] = useState<'featured' | 'low' | 'high' | 'discount'>('featured');
   const [page, setPage] = useState(1);
@@ -1410,11 +1558,10 @@ export function ProductsPage() {
                       setCatFilter(c);
                       setPage(1);
                     }}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                      active
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${active
                         ? 'bg-[#13204F] text-white shadow-sm'
                         : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
-                    }`}
+                      }`}
                   >
                     {c}
                   </button>
@@ -1660,9 +1807,8 @@ export function ProductsPage() {
                     key={p}
                     type="button"
                     onClick={() => setPage(p)}
-                    className={`w-8 h-8 rounded-full text-xs font-bold cursor-pointer transition-colors ${
-                      page === p ? 'bg-[#13204F] text-white' : 'bg-white border border-[#EBE4DA] text-[#13204F]'
-                    }`}
+                    className={`w-8 h-8 rounded-full text-xs font-bold cursor-pointer transition-colors ${page === p ? 'bg-[#13204F] text-white' : 'bg-white border border-[#EBE4DA] text-[#13204F]'
+                      }`}
                   >
                     {p}
                   </button>

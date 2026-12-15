@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import {
@@ -68,7 +68,7 @@ const CATEGORY_GROUPS: Record<string, string[]> = {
 };
 
 export function CategoriesPage() {
-  const { categories, listings } = useApp();
+  const { categories, listings, selectedCity } = useApp();
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState<'all' | 'popular' | 'business' | 'lifestyle' | 'services'>('all');
 
@@ -307,7 +307,10 @@ export function CategoryDetailPage() {
   const { slug } = useParams();
   const { categories, listings, selectedCity } = useApp();
   const navigate = useNavigate();
-  const [cityFilter, setCityFilter] = useState('All Cities');
+  const [cityFilter, setCityFilter] = useState(selectedCity || 'All Cities');
+  useEffect(() => {
+    setCityFilter(selectedCity || 'All Cities');
+  }, [selectedCity]);
   const [sortBy, setSortBy] = useState<'recommended' | 'rating' | 'reviews' | 'distance'>('recommended');
 
   const category = categories.find((c) => c.slug === slug);
@@ -468,7 +471,13 @@ export function ListingsPage() {
   const navigate = useNavigate();
 
   const [query, setQuery] = useState(searchParams.get('q') || '');
-  const [city, setCity] = useState(searchParams.get('city') || 'All Cities');
+  const [city, setCity] = useState(searchParams.get('city') || selectedCity || 'All Cities');
+  useEffect(() => {
+    const paramCity = searchParams.get('city');
+    if (!paramCity) {
+      setCity(selectedCity || 'All Cities');
+    }
+  }, [selectedCity, searchParams]);
   const [categoryId, setCategoryId] = useState(searchParams.get('category') || 'all');
   const [minRating, setMinRating] = useState<number>(0);
   const [premiumOnly, setPremiumOnly] = useState(false);

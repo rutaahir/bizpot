@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { motion } from 'motion/react';
 import {
   Area,
   AreaChart,
@@ -31,23 +32,31 @@ import {
   FileText,
   Flag,
   FolderKanban,
+  Globe,
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
+  Mail,
   MapPin,
   Megaphone,
   MessageSquare,
+  Phone,
   Plus,
   Receipt,
+  Search,
   Settings,
   ShieldAlert,
+  ShieldCheck,
+  Sparkles,
   Star,
   Store,
+  Trash2,
+  Upload,
   Users,
   XCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { ADMIN_ANALYTICS_SERIES } from '../../data/mockData';
+import { apiDelete, apiPatch, apiPost } from '../../api/client';
 import type { AppUser, Listing, SubscriptionPlan } from '../../data/types';
 import { formatINR } from '../../utils/bizpotRules';
 import { DashboardLayout, type DashboardNavItem } from '../../layouts/DashboardLayout';
@@ -113,18 +122,35 @@ export function AdminDashboard() {
     heroSlides,
     setHeroSlides,
     cities,
+    setCities,
     inquiries,
     reviews,
     setReviews,
     offers,
+    setOffers,
     events,
+    setEvents,
     jobs,
+    setJobs,
     cmsPages,
     updateCmsPage,
     faqs,
     setFaqs,
+    siteSettings,
+    updateSiteSettings,
+    contactSubmissions,
+    setContactSubmissions,
+    adminAnalytics,
+    toggleListingVerify,
+    toggleListingSuspend,
+    toggleUserStatus,
     addToast,
   } = useApp();
+
+  const analyticsSeries = useMemo(
+    () => adminAnalytics.map((pt) => ({ ...pt, signups: pt.users ?? 0, inquiries: pt.leads ?? 0 })),
+    [adminAnalytics]
+  );
 
   const activeTab = section || 'dashboard';
   const setTab = (id: string) => navigate(id === 'dashboard' ? '/admin' : `/admin/${id}`);
@@ -136,6 +162,7 @@ export function AdminDashboard() {
 
   // Listings filters & drawer
   const [listingFilter, setListingFilter] = useState<'all' | 'approved' | 'pending' | 'rejected'>('all');
+  const [listingSearch, setListingSearch] = useState('');
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
 
   // Plan Create / Edit Modal
@@ -145,6 +172,7 @@ export function AdminDashboard() {
 
   // Category Modal
   const [catModalOpen, setCatModalOpen] = useState(false);
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [newCatName, setNewCatName] = useState('');
   const [newCatDesc, setNewCatDesc] = useState('');
   const [newCatColor, setNewCatColor] = useState('#E2682B');
@@ -163,8 +191,164 @@ export function AdminDashboard() {
   const [mqBadge, setMqBadge] = useState('Promo');
   const [mqLink, setMqLink] = useState('/offers');
 
+  // Inquiries sub-tab & table filters
+  const [inquiryView, setInquiryView] = useState<'business' | 'contact'>('business');
+  const [inquirySearch, setInquirySearch] = useState('');
+  const [inquiryStatusFilter, setInquiryStatusFilter] = useState<'All' | 'New' | 'Contacted' | 'Closed'>('All');
+  const [selectedInquiry, setSelectedInquiry] = useState<(typeof inquiries)[0] | null>(null);
+
   // Report date range
   const [reportRange, setReportRange] = useState('Last 6 Months');
+
+  // Banner Modal state
+  const [bannerModalOpen, setBannerModalOpen] = useState(false);
+  const [bannerForm, setBannerForm] = useState({
+    kicker: '',
+    title: '',
+    subtitle: '',
+    ctaLabel: 'Explore Now',
+    ctaLink: '/listings',
+    cityTag: 'All India',
+    image: '',
+  });
+  const [uploadingBannerImg, setUploadingBannerImg] = useState(false);
+
+  // City Modal state
+  const [cityModalOpen, setCityModalOpen] = useState(false);
+  const [cityShowOnlyListed, setCityShowOnlyListed] = useState(true);
+  const [cityForm, setCityForm] = useState({
+    name: '',
+    state: '',
+    tagline: '',
+    popular: true,
+    image: '/images/city-ahmedabad.jpg',
+  });
+
+  // Moderation (Offer / Event / Job) Modal state
+  const [modModalKind, setModModalKind] = useState<'offer' | 'event' | 'job' | null>(null);
+  const [editingModId, setEditingModId] = useState<string | null>(null);
+  const [modForm, setModForm] = useState({
+    listingId: '',
+    title: '',
+    subtitle: '',
+    city: 'Ahmedabad',
+    category: 'Restaurants',
+    badge: '20% OFF',
+    discountText: 'Special Offer',
+    code: 'BIZPOT20',
+    validUntil: '2026-12-31',
+    spotlightType: 'spotlight' as 'spotlight' | 'featured' | 'deal',
+    active: true,
+    date: new Date().toISOString().slice(0, 10),
+    time: '06:00 PM',
+    venue: '',
+    price: 0,
+    status: 'upcoming',
+    jobType: 'Full-time',
+    experience: '1-3 years',
+    salaryMin: 20000,
+    salaryMax: 45000,
+    skills: 'Communication, Customer Service',
+  });
+  const [modOfferImage, setModOfferImage] = useState('');
+  const [modEventImages, setModEventImages] = useState<string[]>([]);
+  const [uploadingModMedia, setUploadingModMedia] = useState(false);
+
+  // FAQ Add state
+  const [faqQuestion, setFaqQuestion] = useState('');
+  const [faqAnswer, setFaqAnswer] = useState('');
+
+  const openAddModModal = (kind: 'offer' | 'event' | 'job') => {
+    const firstListing = listings[0];
+    setEditingModId(null);
+    setModModalKind(kind);
+    setModForm({
+      listingId: firstListing?.id || '',
+      title: '',
+      subtitle: '',
+      city: firstListing?.city || 'Ahmedabad',
+      category: kind === 'event' ? 'Community' : (categories[0]?.name || 'Restaurants'),
+      badge: '20% OFF',
+      discountText: 'Special Offer',
+      code: 'BIZPOT20',
+      validUntil: '2026-12-31',
+      spotlightType: 'spotlight',
+      active: true,
+      date: new Date().toISOString().slice(0, 10),
+      time: '06:00 PM',
+      venue: firstListing ? `${firstListing.area}, ${firstListing.city}` : 'City Center',
+      price: 0,
+      status: kind === 'job' ? 'active' : 'upcoming',
+      jobType: 'Full-time',
+      experience: '1-3 years',
+      salaryMin: 20000,
+      salaryMax: 45000,
+      skills: 'Communication, Teamwork',
+    });
+    setModOfferImage('');
+    setModEventImages([]);
+  };
+
+  const openEditModModal = (kind: 'offer' | 'event' | 'job', item: any) => {
+    setEditingModId(item.id);
+    setModModalKind(kind);
+    if (kind === 'offer') {
+      setModForm((f) => ({
+        ...f,
+        listingId: item.listingId || listings[0]?.id || '',
+        title: item.title || '',
+        subtitle: item.subtitle || '',
+        city: item.city || 'Ahmedabad',
+        category: item.category || 'Restaurants',
+        badge: item.badge || '20% OFF',
+        discountText: item.discountText || 'Special Offer',
+        code: item.code || 'BIZPOT20',
+        validUntil: item.validUntil || '2026-12-31',
+        spotlightType: item.spotlightType || 'spotlight',
+        active: item.active ?? true,
+      }));
+      setModOfferImage(item.image || '');
+      setModEventImages([]);
+    } else if (kind === 'event') {
+      setModForm((f) => ({
+        ...f,
+        listingId: item.listingId || listings[0]?.id || '',
+        title: item.title || '',
+        subtitle: item.description || '',
+        city: item.city || 'Ahmedabad',
+        category: item.category || 'Community',
+        date: item.date || new Date().toISOString().slice(0, 10),
+        time: item.time || '06:00 PM',
+        venue: item.venue || '',
+        price: Number(item.price || 0),
+        status: item.status || 'upcoming',
+      }));
+      setModOfferImage('');
+      setModEventImages(item.images?.length ? item.images : item.image ? [item.image] : []);
+    } else {
+      setModForm((f) => ({
+        ...f,
+        listingId: item.listingId || listings[0]?.id || '',
+        title: item.title || '',
+        subtitle: item.description || '',
+        city: item.location || 'Ahmedabad',
+        jobType: item.type || 'Full-time',
+        experience: item.experience || '1-3 years',
+        salaryMin: Number(item.salaryMin || 20000),
+        salaryMax: Number(item.salaryMax || 45000),
+        skills: Array.isArray(item.skills) ? item.skills.join(', ') : '',
+        status: item.status || 'active',
+      }));
+      setModOfferImage('');
+      setModEventImages([]);
+    }
+  };
+
+  // Site Settings Draft synced with DB
+  const [settingsDraft, setSettingsDraft] = useState(siteSettings);
+  useEffect(() => {
+    setSettingsDraft(siteSettings);
+  }, [siteSettings]);
 
   const pendingListings = listings.filter((l) => l.status === 'pending');
   const totalRevenue = payments.filter((p) => p.status === 'Paid').reduce((sum, p) => sum + p.amount, 0);
@@ -211,26 +395,31 @@ export function AdminDashboard() {
     setPlanModalOpen(true);
   };
 
-  const handleSavePlan = (e: React.FormEvent) => {
+  const handleSavePlan = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!planForm.name.trim()) return;
     const slug =
       planForm.slug.trim() ||
       planForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
-    if (editingPlanId) {
-      setPlans((prev) =>
-        prev.map((p) => (p.id === editingPlanId ? { ...planForm, slug, id: editingPlanId } : p))
-      );
-      addAuditLog(`Updated subscription plan ${planForm.name}`, `Plan: ${planForm.name}`);
-      addToast('Plan updated!', `${planForm.name} is updated across vendor & public pricing.`, 'success');
-    } else {
-      const created: SubscriptionPlan = { ...planForm, slug, id: `plan-${Date.now()}` };
-      setPlans((prev) => [...prev, created]);
-      addAuditLog(`Created subscription plan ${planForm.name}`, `Plan: ${planForm.name}`);
-      addToast('New plan created!', `${planForm.name} is now live on Public Pricing & Vendor Billing.`, 'success');
+    try {
+      if (editingPlanId) {
+        const updated = await apiPatch<SubscriptionPlan>(`/directory/plans/${editingPlanId}/`, { ...planForm, slug });
+        setPlans((prev) =>
+          prev.map((p) => (p.id === editingPlanId ? (updated?.id ? updated : { ...planForm, slug, id: editingPlanId }) : p))
+        );
+        addAuditLog(`Updated subscription plan ${planForm.name}`, `Plan: ${planForm.name}`);
+        addToast('Plan updated!', `${planForm.name} saved to database.`, 'success');
+      } else {
+        const created = await apiPost<SubscriptionPlan>('/directory/plans/', { ...planForm, slug });
+        setPlans((prev) => [...prev, created?.id ? created : { ...planForm, slug, id: `plan-${Date.now()}` }]);
+        addAuditLog(`Created subscription plan ${planForm.name}`, `Plan: ${planForm.name}`);
+        addToast('New plan created!', `${planForm.name} saved to database.`, 'success');
+      }
+      setPlanModalOpen(false);
+    } catch (err: any) {
+      addToast('Plan save failed', err?.message || 'Could not save plan.', 'error');
     }
-    setPlanModalOpen(false);
   };
 
   const activePlansCount = plans.filter((p) => p.status === 'active').length;
@@ -267,7 +456,7 @@ export function AdminDashboard() {
               <ChartCard title="Monthly Subscription Revenue (₹)" subtitle="July – December 2026 growth">
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={ADMIN_ANALYTICS_SERIES}>
+                    <AreaChart data={analyticsSeries}>
                       <defs>
                         <linearGradient id="adminRev" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="#1E2A5E" stopOpacity={0.28} />
@@ -308,7 +497,7 @@ export function AdminDashboard() {
               <ChartCard title="New Member & Vendor Signups" subtitle="Monthly onboarding">
                 <div className="h-56 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={ADMIN_ANALYTICS_SERIES}>
+                    <BarChart data={analyticsSeries}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#EBE4DA" />
                       <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#5B6280' }} />
                       <YAxis tick={{ fontSize: 12, fill: '#5B6280' }} />
@@ -405,9 +594,8 @@ export function AdminDashboard() {
             {plans.map((p) => (
               <div
                 key={p.id}
-                className={`rounded-[24px] p-6 bg-white flex flex-col justify-between gap-5 ${
-                  p.isPopular ? 'bp-gradient-border shadow-lg' : 'border border-[#EBE4DA]'
-                }`}
+                className={`rounded-[24px] p-6 bg-white flex flex-col justify-between gap-5 ${p.isPopular ? 'bp-gradient-border shadow-lg' : 'border border-[#EBE4DA]'
+                  }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -455,12 +643,12 @@ export function AdminDashboard() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => {
+                    onClick={async () => {
+                      const nextStatus = p.status === 'active' ? 'inactive' : 'active';
                       setPlans((prev) =>
-                        prev.map((x) =>
-                          x.id === p.id ? { ...x, status: x.status === 'active' ? 'inactive' : 'active' } : x
-                        )
+                        prev.map((x) => (x.id === p.id ? { ...x, status: nextStatus } : x))
                       );
+                      await apiPatch(`/directory/plans/${p.id}/`, { status: nextStatus }).catch(() => { });
                     }}
                   >
                     {p.status === 'active' ? 'Pause' : 'Activate'}
@@ -534,7 +722,7 @@ export function AdminDashboard() {
                       <td className="py-3 px-4 text-[#5B6280]">{u.city}</td>
                       <td className="py-3 px-4 text-[#5B6280]">{u.planName || '—'}</td>
                       <td className="py-3 px-4">
-                        <Badge variant={u.status === 'Active' ? 'success' : 'danger'}>{u.status}</Badge>
+                        <Badge variant={u.status === 'Active' ? 'success' : u.status === 'Pending' ? 'warning' : 'danger'}>{u.status}</Badge>
                       </td>
                       <td className="py-3 px-4 text-right space-x-2">
                         <button type="button" onClick={() => setSelectedUser(u)} className="font-semibold text-[#1E2A5E] hover:text-[#E2682B] cursor-pointer">
@@ -542,14 +730,21 @@ export function AdminDashboard() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            const nextStatus = u.status === 'Active' ? 'Suspended' : 'Active';
-                            setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, status: nextStatus } : x)));
-                            addAuditLog(`${nextStatus} account ${u.name}`, `User: ${u.id}`, nextStatus === 'Suspended' ? 'warning' : 'info');
-                          }}
+                          onClick={() => toggleUserStatus(u.id)}
                           className="font-semibold text-[#E2682B] cursor-pointer"
                         >
                           {u.status === 'Active' ? 'Suspend' : 'Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setUsers((prev) => prev.filter((x) => x.id !== u.id));
+                            await apiDelete(`/accounts/users/${u.id}/`).catch(() => {});
+                            addToast('User deleted', u.name, 'info');
+                          }}
+                          className="font-semibold text-[#C9423B] cursor-pointer"
+                        >
+                          Delete
                         </button>
                       </td>
                     </tr>
@@ -561,84 +756,190 @@ export function AdminDashboard() {
       )}
 
       {/* ================= LISTINGS MODERATION ================= */}
-      {activeTab === 'listings' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {(['all', 'approved', 'pending', 'rejected'] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setListingFilter(st)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold capitalize cursor-pointer ${
-                  listingFilter === st ? 'bg-[#1E2A5E] text-white' : 'bg-white border border-[#EBE4DA] text-[#5B6280]'
-                }`}
-              >
-                {st}
-              </button>
-            ))}
-          </div>
-          <div className="bp-card rounded-[22px] overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead>
-                <tr className="bg-[#FFF3E6]/65 border-b border-[#EBE4DA] text-[#1E2A5E] font-display">
-                  <th className="py-3.5 px-4">Business</th>
-                  <th className="py-3.5 px-4">City</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4">Flags</th>
-                  <th className="py-3.5 px-4 text-right">Moderation</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EBE4DA]">
-                {listings
-                  .filter((l) => (listingFilter === 'all' ? true : l.status === listingFilter))
-                  .slice(0, 15)
-                  .map((l) => (
-                    <tr key={l.id} className="hover:bg-[#FFFBF6]">
-                      <td className="py-3 px-4 font-bold text-[#1E2A5E]">{l.name}</td>
-                      <td className="py-3 px-4 text-[#5B6280]">{l.city}</td>
-                      <td className="py-3 px-4">
-                        <Badge variant={l.status === 'approved' ? 'success' : l.status === 'pending' ? 'warning' : 'danger'}>
-                          {l.status}
-                        </Badge>
-                      </td>
-                      <td className="py-3 px-4 space-x-1">
-                        {l.isVerified && <Badge variant="success">Verified</Badge>}
-                        {l.isPremium && <Badge variant="gold">Premium</Badge>}
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                        <button type="button" onClick={() => setSelectedListing(l)} className="text-[#1E2A5E] font-semibold cursor-pointer">
-                          Inspect
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setListings((prev) =>
-                              prev.map((x) => (x.id === l.id ? { ...x, isVerified: !x.isVerified } : x))
-                            )
-                          }
-                          className="text-[#3E9B6B] font-semibold cursor-pointer"
-                        >
-                          Toggle Verify
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setListings((prev) =>
-                              prev.map((x) => (x.id === l.id ? { ...x, isPremium: !x.isPremium } : x))
-                            )
-                          }
-                          className="text-[#E2682B] font-semibold cursor-pointer"
-                        >
-                          Toggle Premium
-                        </button>
-                      </td>
+      {activeTab === 'listings' && (() => {
+        const verifiedCount = listings.filter((l) => l.isVerified).length;
+        const pendingCount = listings.filter((l) => l.status === 'pending' || !l.isVerified).length;
+        const suspendedCount = listings.filter((l) => l.status === 'rejected').length;
+        const filteredListings = listings
+          .filter((l) => (listingFilter === 'all' ? true : l.status === listingFilter))
+          .filter((l) =>
+            `${l.name} ${l.city} ${l.area} ${l.email}`.toLowerCase().includes(listingSearch.toLowerCase())
+          )
+          .sort((a, b) => {
+            if (a.status === 'pending' && b.status !== 'pending') return -1;
+            if (b.status === 'pending' && a.status !== 'pending') return 1;
+            return (a.isVerified ? 1 : 0) - (b.isVerified ? 1 : 0);
+          });
+
+        return (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+            className="space-y-6"
+          >
+            {/* Header & KPIs */}
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-display font-extrabold text-[#1E2A5E]">Listings &amp; Vendor Verification</h2>
+                <p className="text-sm text-[#5B6280] mt-0.5">
+                  Click any business row to inspect full details in the sidebar. Verify vendors to unlock their dashboards.
+                </p>
+              </div>
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-[#8E94AC] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  value={listingSearch}
+                  onChange={(e) => setListingSearch(e.target.value)}
+                  placeholder="Search business, city, email..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-[#EBE4DA] text-xs text-[#1E2A5E] focus:border-[#E2682B] outline-none shadow-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <StatCard label="Total Listings" value={listings.length} icon={<Store className="w-5 h-5" />} />
+              <StatCard label="Verified & Live" value={verifiedCount} icon={<ShieldCheck className="w-5 h-5" />} />
+              <StatCard label="Pending Review" value={pendingCount} icon={<Sparkles className="w-5 h-5" />} />
+              <StatCard label="Suspended" value={suspendedCount} icon={<ShieldAlert className="w-5 h-5" />} />
+            </div>
+
+            {/* Filter Pills */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {([
+                  { id: 'all', label: `All (${listings.length})` },
+                  { id: 'pending', label: `Pending (${listings.filter((l) => l.status === 'pending').length})` },
+                  { id: 'approved', label: `Approved (${listings.filter((l) => l.status === 'approved').length})` },
+                  { id: 'rejected', label: `Suspended (${suspendedCount})` },
+                ] as const).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setListingFilter(st.id)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${listingFilter === st.id
+                        ? 'bg-[#1E2A5E] text-white shadow-sm'
+                        : 'bg-white border border-[#EBE4DA] text-[#5B6280] hover:border-[#E2682B]/50'
+                      }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-[#5B6280]">
+                Showing <strong>{filteredListings.length}</strong> businesses
+              </p>
+            </div>
+
+            {/* Professional Interactive Table */}
+            <div className="bp-card rounded-[24px] overflow-hidden border border-[#EBE4DA] shadow-sm">
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead>
+                    <tr className="bg-gradient-to-r from-[#FFF3E6]/80 to-[#EEF0FB]/60 border-b border-[#EBE4DA] text-[#1E2A5E] font-display">
+                      <th className="py-4 px-5">Business</th>
+                      <th className="py-4 px-4">City &amp; Area</th>
+                      <th className="py-4 px-4">Status</th>
+                      <th className="py-4 px-4">Verification</th>
+                      <th className="py-4 px-5 text-right">Actions</th>
                     </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+                  </thead>
+                  <tbody className="divide-y divide-[#EBE4DA] bg-white">
+                    {filteredListings.map((l, idx) => {
+                      const isSuspended = l.status === 'rejected';
+                      return (
+                        <motion.tr
+                          key={l.id}
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.2, delay: Math.min(idx * 0.02, 0.25) }}
+                          onClick={() => setSelectedListing(l)}
+                          className="hover:bg-[#FFFBF6] transition-colors cursor-pointer group"
+                        >
+                          <td className="py-3.5 px-5">
+                            <div className="flex items-center gap-3">
+                              {l.logoUrl ? (
+                                <img
+                                  src={l.logoUrl}
+                                  alt={l.name}
+                                  className="w-10 h-10 rounded-xl object-cover border border-[#EBE4DA] shrink-0 shadow-xs group-hover:scale-105 transition-transform"
+                                />
+                              ) : (
+                                <div
+                                  style={{ backgroundColor: l.logoColor || '#E2682B' }}
+                                  className="w-10 h-10 rounded-xl text-white font-display font-bold text-xs flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform"
+                                >
+                                  {(l.logoText || l.name.slice(0, 2)).toUpperCase()}
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-bold text-[#1E2A5E] text-sm truncate group-hover:text-[#E2682B] transition-colors">
+                                  {l.name}
+                                </p>
+                                <p className="text-[11px] text-[#5B6280] truncate">{l.email || l.tagline}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-[#5B6280]">
+                            <p className="font-semibold text-[#1B2140]">{l.city}</p>
+                            <p className="text-[11px]">{l.area}</p>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <Badge variant={l.status === 'approved' ? 'success' : l.status === 'pending' ? 'warning' : 'danger'}>
+                              {l.status === 'rejected' ? 'Suspended' : l.status}
+                            </Badge>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            {l.isVerified ? (
+                              <Badge variant="success">Verified</Badge>
+                            ) : (
+                              <Badge variant="warning">Unverified</Badge>
+                            )}
+                          </td>
+                          <td
+                            className="py-3.5 px-5 text-right whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleListingVerify(l.id)}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-[11px] transition-all cursor-pointer ${l.isVerified
+                                    ? 'bg-[#ECF8F1] text-[#2B7A50] border border-[#BDE4CD] hover:bg-[#DCF3E6]'
+                                    : 'bg-[#1E2A5E] text-white hover:bg-[#2B3B7E] shadow-xs'
+                                  }`}
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5" />
+                                {l.isVerified ? 'Verified' : 'Verify'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleListingSuspend(l.id)}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-[11px] transition-all cursor-pointer ${isSuspended
+                                    ? 'bg-[#FFF3E6] text-[#E2682B] border border-[#F5D6B8] hover:bg-[#FFE6CE]'
+                                    : 'bg-[#FDF0EF] text-[#C9423B] border border-[#F2C7C4] hover:bg-[#FADBD8]'
+                                  }`}
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                {isSuspended ? 'Reactivate' : 'Suspend'}
+                              </button>
+                            </div>
+                          </td>
+                        </motion.tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {filteredListings.length === 0 && (
+                <div className="py-12 text-center text-sm text-[#5B6280]">
+                  No businesses match the current filter.
+                </div>
+              )}
+            </div>
+          </motion.div>
+        );
+      })()}
 
       {/* ================= CATEGORIES CRUD ================= */}
       {activeTab === 'categories' && (
@@ -665,10 +966,14 @@ export function AdminDashboard() {
                   <button
                     type="button"
                     disabled={idx === 0}
-                    onClick={() => {
+                    onClick={async () => {
                       const next = [...categories];
                       [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
                       setCategories(next);
+                      await Promise.all([
+                        apiPatch(`/directory/categories/${next[idx - 1].id}/`, { order: idx }),
+                        apiPatch(`/directory/categories/${next[idx].id}/`, { order: idx + 1 }),
+                      ]).catch(() => { });
                     }}
                     aria-label="Move category up"
                     className="p-1.5 rounded-lg border border-[#EBE4DA] disabled:opacity-40 cursor-pointer"
@@ -678,10 +983,14 @@ export function AdminDashboard() {
                   <button
                     type="button"
                     disabled={idx === categories.length - 1}
-                    onClick={() => {
+                    onClick={async () => {
                       const next = [...categories];
                       [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
                       setCategories(next);
+                      await Promise.all([
+                        apiPatch(`/directory/categories/${next[idx].id}/`, { order: idx + 1 }),
+                        apiPatch(`/directory/categories/${next[idx + 1].id}/`, { order: idx + 2 }),
+                      ]).catch(() => { });
                     }}
                     aria-label="Move category down"
                     className="p-1.5 rounded-lg border border-[#EBE4DA] disabled:opacity-40 cursor-pointer"
@@ -690,8 +999,38 @@ export function AdminDashboard() {
                   </button>
                   <Toggle
                     checked={cat.active}
-                    onChange={(v) => setCategories((prev) => prev.map((c) => (c.id === cat.id ? { ...c, active: v } : c)))}
+                    onChange={async (v) => {
+                      setCategories((prev) => prev.map((c) => (c.id === cat.id ? { ...c, active: v } : c)));
+                      await apiPatch(`/directory/categories/${cat.id}/`, { active: v }).catch(() => { });
+                    }}
                   />
+                  <button
+                    type="button"
+                    aria-label="Edit category"
+                    onClick={() => {
+                      setEditingCatId(cat.id);
+                      setNewCatName(cat.name);
+                      setNewCatDesc(cat.description);
+                      setNewCatColor(cat.color);
+                      setNewCatIcon(cat.iconName);
+                      setCatModalOpen(true);
+                    }}
+                    className="p-1.5 rounded-lg text-[#1E2A5E] hover:bg-[#EEF0FB] cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Delete category"
+                    onClick={async () => {
+                      setCategories((prev) => prev.filter((c) => c.id !== cat.id));
+                      await apiDelete(`/directory/categories/${cat.id}/`).catch(() => { });
+                      addToast('Category deleted', cat.name, 'info');
+                    }}
+                    className="p-1.5 rounded-lg text-[#C9423B] hover:bg-[#FDF0EF] cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             ))}
@@ -699,48 +1038,225 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* ================= INQUIRIES (RULE 6 & 8: ADMIN SEES ALL + UNSUBSCRIBED FLAG) ================= */}
-      {activeTab === 'inquiries' && (
-        <div className="space-y-4">
-          <div className="rounded-2xl bg-[#FFF3E6] border border-[#E2682B]/30 p-4 flex items-center gap-3 text-xs text-[#1E2A5E]">
-            <ShieldAlert className="w-5 h-5 text-[#E2682B] shrink-0" />
-            <span>
-              <strong>Super Admin Full Visibility:</strong> Showing all {inquiries.length} inquiries across all vendors, including{' '}
-              <strong>{unsubscribedInquiriesCount}</strong> leads belonging to unsubscribed vendors (blurred on their vendor dashboards).
-            </span>
-          </div>
+      {/* ================= INQUIRIES (PROFESSIONAL TABLE VIEW) ================= */}
+      {activeTab === 'inquiries' && (() => {
+        const filteredInquiries = inquiries
+          .filter((i) => (inquiryStatusFilter === 'All' ? true : i.status === inquiryStatusFilter))
+          .filter((i) =>
+            `${i.customerName} ${i.vendorName} ${i.subject} ${i.customerEmail}`.toLowerCase().includes(inquirySearch.toLowerCase())
+          );
+        const filteredContact = contactSubmissions.filter((m) =>
+          `${m.name} ${m.email} ${m.subject}`.toLowerCase().includes(inquirySearch.toLowerCase())
+        );
 
-          <div className="space-y-3">
-            {inquiries.map((inq) => (
-              <div
-                key={inq.id}
-                className={`bp-card rounded-[22px] p-5 space-y-2.5 ${
-                  !inq.vendorHasPlan ? 'border-[#E2682B]/50 bg-[#FFFBF6]' : ''
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-display font-bold text-[#1E2A5E]">
-                        {inq.customerName} &rarr; {inq.vendorName}
-                      </h3>
-                      {!inq.vendorHasPlan && (
-                        <Badge variant="danger">Vendor unsubscribed - visible only to admin</Badge>
-                      )}
-                      <Badge variant={inq.status === 'New' ? 'orange' : 'success'}>{inq.status}</Badge>
-                    </div>
-                    <p className="text-xs font-semibold text-[#E2682B] mt-0.5">{inq.subject}</p>
-                    <p className="text-xs text-[#5B6280] font-mono-num mt-0.5">
-                      {inq.customerPhone} · {inq.customerEmail} · {inq.date}
-                    </p>
-                  </div>
-                </div>
-                <p className="text-xs text-[#5B6280] bg-white p-3 rounded-xl border border-[#EBE4DA]">{inq.message}</p>
+        return (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+            className="space-y-6"
+          >
+            {/* Header & Search */}
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-display font-extrabold text-[#1E2A5E]">Inquiries &amp; Lead Desk</h2>
+                <p className="text-sm text-[#5B6280] mt-0.5">
+                  Centralized table view of all customer inquiries and Contact Us support messages.
+                </p>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-[#8E94AC] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  value={inquirySearch}
+                  onChange={(e) => setInquirySearch(e.target.value)}
+                  placeholder="Search customer, vendor, subject..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-[#EBE4DA] text-xs text-[#1E2A5E] focus:border-[#E2682B] outline-none shadow-xs"
+                />
+              </div>
+            </div>
+
+            {/* KPI Summary Row */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <StatCard label="Business Inquiries" value={inquiries.length} icon={<MessageSquare className="w-5 h-5" />} />
+              <StatCard label="New / Unread" value={inquiries.filter((i) => i.status === 'New').length} icon={<Sparkles className="w-5 h-5" />} />
+              <StatCard label="Unsubscribed Leads" value={unsubscribedInquiriesCount} icon={<ShieldAlert className="w-5 h-5" />} />
+              <StatCard label="Contact Us Messages" value={contactSubmissions.length} icon={<Mail className="w-5 h-5" />} />
+            </div>
+
+            {/* View Tabs & Status Filters */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInquiryView('business')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    inquiryView === 'business'
+                      ? 'bg-[#1E2A5E] text-white shadow-sm'
+                      : 'bg-white border border-[#EBE4DA] text-[#5B6280]'
+                  }`}
+                >
+                  Business Inquiries ({inquiries.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInquiryView('contact')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    inquiryView === 'contact'
+                      ? 'bg-[#E2682B] text-white shadow-sm'
+                      : 'bg-white border border-[#EBE4DA] text-[#5B6280]'
+                  }`}
+                >
+                  Contact Us Inquiries ({contactSubmissions.length})
+                </button>
+              </div>
+
+              {inquiryView === 'business' && (
+                <div className="flex flex-wrap gap-1.5">
+                  {(['All', 'New', 'Contacted', 'Closed'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setInquiryStatusFilter(st)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                        inquiryStatusFilter === st
+                          ? 'bg-[#FFF3E6] text-[#E2682B] border border-[#F5D6B8]'
+                          : 'bg-white border border-[#EBE4DA] text-[#5B6280]'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {inquiryView === 'business' ? (
+              <div className="bp-card rounded-[24px] overflow-hidden border border-[#EBE4DA] shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead>
+                      <tr className="bg-gradient-to-r from-[#FFF3E6]/80 to-[#EEF0FB]/60 border-b border-[#EBE4DA] text-[#1E2A5E] font-display">
+                        <th className="py-4 px-5">Customer</th>
+                        <th className="py-4 px-4">Business / Vendor</th>
+                        <th className="py-4 px-4">Subject &amp; Message</th>
+                        <th className="py-4 px-4">Date</th>
+                        <th className="py-4 px-4">Visibility</th>
+                        <th className="py-4 px-5 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EBE4DA] bg-white">
+                      {filteredInquiries.map((inq) => (
+                        <tr
+                          key={inq.id}
+                          onClick={() => setSelectedInquiry(inq)}
+                          className="hover:bg-[#FFFBF6] transition-colors cursor-pointer group"
+                        >
+                          <td className="py-3.5 px-5">
+                            <p className="font-bold text-[#1E2A5E] group-hover:text-[#E2682B] transition-colors">
+                              {inq.customerName}
+                            </p>
+                            <p className="text-[11px] text-[#5B6280] font-mono-num">{inq.customerPhone}</p>
+                            <p className="text-[11px] text-[#8E94AC]">{inq.customerEmail}</p>
+                          </td>
+                          <td className="py-3.5 px-4 font-semibold text-[#1B2140]">{inq.vendorName}</td>
+                          <td className="py-3.5 px-4 max-w-xs">
+                            <p className="font-semibold text-[#E2682B] truncate">{inq.subject}</p>
+                            <p className="text-[11px] text-[#5B6280] truncate">{inq.message}</p>
+                          </td>
+                          <td className="py-3.5 px-4 text-[#5B6280] font-mono-num whitespace-nowrap">{inq.date}</td>
+                          <td className="py-3.5 px-4">
+                            {inq.vendorHasPlan ? (
+                              <Badge variant="success">Unlocked</Badge>
+                            ) : (
+                              <Badge variant="danger">Admin Only</Badge>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-5 text-right" onClick={(e) => e.stopPropagation()}>
+                            <Badge variant={inq.status === 'New' ? 'orange' : inq.status === 'Contacted' ? 'navy' : 'success'}>
+                              {inq.status}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {filteredInquiries.length === 0 && (
+                  <div className="py-10 text-center text-sm text-[#5B6280]">No inquiries match the current filter.</div>
+                )}
+              </div>
+            ) : (
+              <div className="bp-card rounded-[24px] overflow-hidden border border-[#EBE4DA] shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead>
+                      <tr className="bg-gradient-to-r from-[#FFF3E6]/80 to-[#EEF0FB]/60 border-b border-[#EBE4DA] text-[#1E2A5E] font-display">
+                        <th className="py-4 px-5">Sender</th>
+                        <th className="py-4 px-4">Subject &amp; Message</th>
+                        <th className="py-4 px-4">Date</th>
+                        <th className="py-4 px-4">Status</th>
+                        <th className="py-4 px-5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EBE4DA] bg-white">
+                      {filteredContact.map((msg) => (
+                        <tr key={msg.id} className="hover:bg-[#FFFBF6] transition-colors">
+                          <td className="py-3.5 px-5">
+                            <p className="font-bold text-[#1E2A5E]">{msg.name}</p>
+                            <p className="text-[11px] text-[#5B6280]">{msg.email}</p>
+                            {msg.phone && <p className="text-[11px] text-[#8E94AC] font-mono-num">{msg.phone}</p>}
+                          </td>
+                          <td className="py-3.5 px-4 max-w-md">
+                            <p className="font-semibold text-[#E2682B]">{msg.subject}</p>
+                            <p className="text-[11px] text-[#5B6280] line-clamp-2 mt-0.5">{msg.message}</p>
+                          </td>
+                          <td className="py-3.5 px-4 text-[#5B6280] font-mono-num whitespace-nowrap">
+                            {new Date(msg.created_at).toLocaleDateString()}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <Badge variant={msg.status === 'Resolved' ? 'success' : 'orange'}>{msg.status}</Badge>
+                          </td>
+                          <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={async () => {
+                                const nextStatus = msg.status === 'Resolved' ? 'New' : 'Resolved';
+                                setContactSubmissions((prev) =>
+                                  prev.map((x) => (x.id === msg.id ? { ...x, status: nextStatus } : x))
+                                );
+                                await apiPatch(`/cms/contact/${msg.id}/`, { status: nextStatus }).catch(() => { });
+                                addToast(`Marked as ${nextStatus}`, msg.subject, 'success');
+                              }}
+                            >
+                              {msg.status === 'Resolved' ? 'Reopen' : 'Resolve'}
+                            </Button>
+                            <button
+                              type="button"
+                              aria-label="Delete contact inquiry"
+                              onClick={async () => {
+                                setContactSubmissions((prev) => prev.filter((x) => x.id !== msg.id));
+                                await apiDelete(`/cms/contact/${msg.id}/`).catch(() => { });
+                                addToast('Contact inquiry deleted', msg.subject, 'info');
+                              }}
+                              className="p-2 rounded-xl text-[#C9423B] hover:bg-[#FDF0EF] cursor-pointer align-middle"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {filteredContact.length === 0 && (
+                  <div className="py-10 text-center text-sm text-[#5B6280]">No Contact Us messages submitted yet.</div>
+                )}
+              </div>
+            )}
+          </motion.div>
+        );
+      })()}
 
       {/* ================= PAYMENTS ================= */}
       {activeTab === 'payments' && (
@@ -822,7 +1338,7 @@ export function AdminDashboard() {
           <ChartCard title={`Platform Growth Report (${reportRange})`} subtitle="Inquiries & Directory Views">
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={ADMIN_ANALYTICS_SERIES}>
+                <BarChart data={analyticsSeries}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#EBE4DA" />
                   <XAxis dataKey="month" />
                   <YAxis />
@@ -874,8 +1390,48 @@ export function AdminDashboard() {
               Publish CMS Changes
             </Button>
           </div>
-          <div className="lg:col-span-5 bp-card rounded-[24px] p-6 space-y-3">
+          <div className="lg:col-span-5 bp-card rounded-[24px] p-6 space-y-4">
             <h2 className="text-base font-display font-bold text-[#1E2A5E]">FAQ Manager ({faqs.length})</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!faqQuestion.trim() || !faqAnswer.trim()) return;
+                try {
+                  const created = await apiPost('/cms/faqs/', {
+                    question: faqQuestion.trim(),
+                    answer: faqAnswer.trim(),
+                    category: 'General',
+                    order: faqs.length + 1,
+                  });
+                  setFaqs((prev) => [...prev, created]);
+                  setFaqQuestion('');
+                  setFaqAnswer('');
+                  addToast('FAQ added', 'Saved to database.', 'success');
+                } catch (err: any) {
+                  addToast('Failed to add FAQ', err?.message || 'Error', 'error');
+                }
+              }}
+              className="space-y-2.5 p-3.5 rounded-2xl bg-[#FFFBF6] border border-[#EBE4DA]"
+            >
+              <Input
+                label="New FAQ Question"
+                value={faqQuestion}
+                onChange={(e) => setFaqQuestion(e.target.value)}
+                placeholder="e.g. How do vendors get verified?"
+                required
+              />
+              <Textarea
+                label="Answer"
+                rows={2}
+                value={faqAnswer}
+                onChange={(e) => setFaqAnswer(e.target.value)}
+                placeholder="Clear answer shown on the public FAQ page..."
+                required
+              />
+              <Button type="submit" size="sm" variant="primary">
+                <Plus className="w-3.5 h-3.5" /> Add FAQ
+              </Button>
+            </form>
             <div className="space-y-2 max-h-80 overflow-y-auto">
               {faqs.map((f) => (
                 <div key={f.id} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] flex items-start justify-between gap-2 text-xs">
@@ -885,10 +1441,14 @@ export function AdminDashboard() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setFaqs((prev) => prev.filter((x) => x.id !== f.id))}
+                    onClick={async () => {
+                      setFaqs((prev) => prev.filter((x) => x.id !== f.id));
+                      await apiDelete(`/cms/faqs/${f.id}/`).catch(() => { });
+                      addToast('FAQ deleted', undefined, 'info');
+                    }}
                     className="text-[#C9423B] font-semibold shrink-0 cursor-pointer"
                   >
-                    Remove
+                    Delete
                   </button>
                 </div>
               ))}
@@ -943,23 +1503,24 @@ export function AdminDashboard() {
           </div>
 
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!mqText.trim()) return;
-              setMarqueeItems((prev) => [
-                ...prev,
-                {
-                  id: `mq-${Date.now()}`,
+              try {
+                const created = await apiPost('/cms/marquee/', {
                   text: mqText.trim(),
                   badge: mqBadge,
                   link: mqLink,
                   active: true,
                   schedule: 'Dec 2026',
-                  order: prev.length + 1,
-                },
-              ]);
-              setMqText('');
-              addToast('Marquee announcement added', undefined, 'success');
+                  order: marqueeItems.length + 1,
+                });
+                setMarqueeItems((prev) => [...prev, created]);
+                setMqText('');
+                addToast('Marquee announcement added', 'Saved to database.', 'success');
+              } catch (err: any) {
+                addToast('Failed to add marquee', err?.message || 'Error', 'error');
+              }
             }}
             className="bp-card rounded-[22px] p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
           >
@@ -985,10 +1546,27 @@ export function AdminDashboard() {
                   <p className="text-sm font-semibold text-[#1E2A5E] mt-1">{m.text}</p>
                   <p className="text-xs text-[#5B6280]">Link: {m.link} · Schedule: {m.schedule}</p>
                 </div>
-                <Toggle
-                  checked={m.active}
-                  onChange={(v) => setMarqueeItems((prev) => prev.map((x) => (x.id === m.id ? { ...x, active: v } : x)))}
-                />
+                <div className="flex items-center gap-3">
+                  <Toggle
+                    checked={m.active}
+                    onChange={async (v) => {
+                      setMarqueeItems((prev) => prev.map((x) => (x.id === m.id ? { ...x, active: v } : x)));
+                      await apiPatch(`/cms/marquee/${m.id}/`, { active: v }).catch(() => { });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Delete marquee"
+                    onClick={async () => {
+                      setMarqueeItems((prev) => prev.filter((x) => x.id !== m.id));
+                      await apiDelete(`/cms/marquee/${m.id}/`).catch(() => { });
+                      addToast('Announcement deleted', undefined, 'info');
+                    }}
+                    className="p-1.5 rounded-lg text-[#C9423B] hover:bg-[#FDF0EF] cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -1012,101 +1590,482 @@ export function AdminDashboard() {
                 <p className="text-xs text-[#5B6280] mt-0.5">{r.text}</p>
               </div>
               <div className="flex items-center gap-2">
-                <Button size="sm" variant="secondary" onClick={() => setReviews((prev) => prev.map((x) => (x.id === r.id ? { ...x, status: 'approved' } : x)))}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    setReviews((prev) => prev.map((x) => (x.id === r.id ? { ...x, status: 'approved' } : x)));
+                    await apiPatch(`/directory/reviews/${r.id}/`, { status: 'approved' }).catch(() => { });
+                  }}
+                >
                   Approve
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setReviews((prev) => prev.map((x) => (x.id === r.id ? { ...x, status: 'hidden' } : x)))}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={async () => {
+                    setReviews((prev) => prev.map((x) => (x.id === r.id ? { ...x, status: 'hidden' } : x)));
+                    await apiPatch(`/directory/reviews/${r.id}/`, { status: 'hidden' }).catch(() => { });
+                  }}
+                >
                   Hide
+                </Button>
+                <button
+                  type="button"
+                  aria-label="Delete review"
+                  onClick={async () => {
+                    setReviews((prev) => prev.filter((x) => x.id !== r.id));
+                    await apiDelete(`/directory/reviews/${r.id}/`).catch(() => { });
+                    addToast('Review deleted', undefined, 'info');
+                  }}
+                  className="p-2 rounded-xl text-[#C9423B] hover:bg-[#FDF0EF] cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ================= BANNERS & SLIDERS ================= */}
+      {activeTab === 'banners' && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-display font-extrabold text-[#1E2A5E]">Banners &amp; Hero Sliders ({heroSlides.length})</h2>
+              <p className="text-xs text-[#5B6280]">Manage homepage hero slides and promotional banners stored in the database.</p>
+            </div>
+            <Button variant="primary" size="sm" onClick={() => setBannerModalOpen(true)}>
+              <Plus className="w-4 h-4" /> Add Banner
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {heroSlides.map((s) => (
+              <div key={s.id} className="bp-card rounded-[22px] overflow-hidden flex flex-col justify-between">
+                <div>
+                  <SafeImage src={s.image} alt={s.title} className="w-full h-40 object-cover" />
+                  <div className="p-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-[#E2682B]">{s.kicker}</p>
+                      <Badge variant="navy">{s.cityTag || 'All India'}</Badge>
+                    </div>
+                    <h3 className="text-sm font-display font-bold text-[#1E2A5E]">{s.title}</h3>
+                    <p className="text-xs text-[#5B6280] line-clamp-2">{s.subtitle}</p>
+                  </div>
+                </div>
+                <div className="px-4 pb-4 pt-2 border-t border-[#EBE4DA] flex items-center justify-between gap-2">
+                  <Toggle
+                    label="Active on Home"
+                    checked={s.active}
+                    onChange={async (v) => {
+                      setHeroSlides((prev) => prev.map((x) => (x.id === s.id ? { ...x, active: v } : x)));
+                      await apiPatch(`/cms/hero-slides/${s.id}/`, { active: v }).catch(() => { });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Delete banner"
+                    onClick={async () => {
+                      setHeroSlides((prev) => prev.filter((x) => x.id !== s.id));
+                      await apiDelete(`/cms/hero-slides/${s.id}/`).catch(() => { });
+                      addToast('Banner deleted', s.title, 'info');
+                    }}
+                    className="p-2 rounded-xl text-[#C9423B] hover:bg-[#FDF0EF] transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ================= DYNAMIC CITIES ================= */}
+      {activeTab === 'cities' && (() => {
+        // Compute live listing counts per city from actual listings in DB
+        const listingCountsByCity = listings.reduce<Record<string, number>>((acc, l) => {
+          const key = (l.city || '').trim();
+          if (key) acc[key.toLowerCase()] = (acc[key.toLowerCase()] || 0) + 1;
+          return acc;
+        }, {});
+
+        const existingNames = new Set(cities.map((c) => c.name.toLowerCase()));
+        const extraListingCities = Object.entries(listingCountsByCity)
+          .filter(([k]) => !existingNames.has(k))
+          .map(([k, count]) => ({
+            id: `city-dyn-${k}`,
+            slug: k.replace(/[^a-z0-9]+/g, '-'),
+            name: k.replace(/\b\w/g, (m) => m.toUpperCase()),
+            state: 'India',
+            popular: count > 0,
+            tagline: 'Active neighborhood hub',
+            listingCount: count,
+            image: '/images/city-ahmedabad.jpg',
+            isVirtual: true,
+          }));
+
+        const mergedCities = [
+          ...cities.map((c) => ({
+            ...c,
+            listingCount: listingCountsByCity[c.name.toLowerCase()] || 0,
+            isVirtual: false,
+          })),
+          ...extraListingCities,
+        ];
+
+        const displayedCities = cityShowOnlyListed
+          ? mergedCities.filter((c) => c.listingCount > 0)
+          : mergedCities;
+
+        return (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-display font-extrabold text-[#1E2A5E]">
+                  Cities ({displayedCities.length})
+                </h2>
+                <p className="text-xs text-[#5B6280]">
+                  Dynamically synced with businesses listed in the database.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Toggle
+                  label="Only cities with listed businesses"
+                  checked={cityShowOnlyListed}
+                  onChange={setCityShowOnlyListed}
+                />
+                <Button variant="primary" size="sm" onClick={() => setCityModalOpen(true)}>
+                  <Plus className="w-4 h-4" /> Add City
                 </Button>
               </div>
             </div>
-          ))}
-        </div>
-      )}
 
-      {/* ================= BANNERS, CITIES, MODERATION, SETTINGS ================= */}
-      {activeTab === 'banners' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {heroSlides.map((s) => (
-            <div key={s.id} className="bp-card rounded-[22px] overflow-hidden">
-              <SafeImage src={s.image} alt={s.title} className="w-full h-40 object-cover" />
-              <div className="p-4 space-y-2">
-                <p className="text-xs font-semibold text-[#E2682B]">{s.kicker}</p>
-                <h3 className="text-sm font-display font-bold text-[#1E2A5E]">{s.title}</h3>
-                <Toggle
-                  label="Active on Home"
-                  checked={s.active}
-                  onChange={(v) => setHeroSlides((prev) => prev.map((x) => (x.id === s.id ? { ...x, active: v } : x)))}
-                />
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {displayedCities.map((c) => (
+                <div key={c.id} className="bp-card rounded-2xl p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-display font-bold text-[#1E2A5E] truncate">{c.name}</p>
+                      {c.popular && <Badge variant="orange">Popular</Badge>}
+                    </div>
+                    <p className="text-xs text-[#5B6280] mt-0.5">
+                      {c.state} · <strong>{c.listingCount}</strong> {c.listingCount === 1 ? 'company' : 'companies'} listed
+                    </p>
+                  </div>
+                  {!c.isVirtual && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Toggle
+                        checked={c.popular}
+                        onChange={async (v) => {
+                          setCities((prev) => prev.map((x) => (x.id === c.id ? { ...x, popular: v } : x)));
+                          await apiPatch(`/directory/cities/${c.id}/`, { popular: v }).catch(() => { });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Delete city"
+                        onClick={async () => {
+                          setCities((prev) => prev.filter((x) => x.id !== c.id));
+                          await apiDelete(`/directory/cities/${c.id}/`).catch(() => { });
+                          addToast('City removed', c.name, 'info');
+                        }}
+                        className="p-1.5 rounded-lg text-[#C9423B] hover:bg-[#FDF0EF] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
-      {activeTab === 'cities' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {cities.map((c) => (
-            <div key={c.id} className="bp-card rounded-2xl p-4 flex items-center justify-between">
-              <div>
-                <p className="text-sm font-display font-bold text-[#1E2A5E]">{c.name}</p>
-                <p className="text-xs text-[#5B6280]">{c.state} · {c.listingCount} listings</p>
-              </div>
-              {c.popular && <Badge variant="orange">Popular</Badge>}
-            </div>
-          ))}
-        </div>
-      )}
-
+      {/* ================= OFFERS / EVENTS / JOBS MODERATION ================= */}
       {activeTab === 'moderation' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="bp-card rounded-2xl p-5 space-y-3">
-            <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Active Offers ({offers.length})</h3>
-            {offers.slice(0, 5).map((o) => (
-              <div key={o.id} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs">
-                <p className="font-bold text-[#1E2A5E]">{o.title}</p>
-                <p className="text-[#5B6280]">{o.vendorName} · {o.code}</p>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Active Offers ({offers.length})</h3>
+              <Button size="sm" variant="secondary" onClick={() => openAddModModal('offer')}>
+                <Plus className="w-3.5 h-3.5" /> Add
+              </Button>
+            </div>
+            {offers.map((o) => (
+              <div key={o.id} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <SafeImage src={o.image} alt={o.title} className="w-11 h-11 rounded-lg object-cover shrink-0 border border-[#EBE4DA]" />
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#1E2A5E] truncate">{o.title}</p>
+                    <p className="text-[#5B6280] truncate">{o.vendorName} · {o.badge} · {o.code}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditModModal('offer', o)}
+                    title="Edit offer"
+                    className="text-[#1E2A5E] p-1 hover:bg-[#EEF0FB] rounded-lg cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setOffers((prev) => prev.filter((x) => x.id !== o.id));
+                      await apiDelete(`/directory/offers/${o.id}/`).catch(() => { });
+                      addToast('Offer removed', o.title, 'info');
+                    }}
+                    title="Delete offer"
+                    className="text-[#C9423B] p-1 hover:bg-[#FDF0EF] rounded-lg cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
+
           <div className="bp-card rounded-2xl p-5 space-y-3">
-            <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Events Queue ({events.length})</h3>
-            {events.slice(0, 5).map((ev) => (
-              <div key={ev.id} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs">
-                <p className="font-bold text-[#1E2A5E]">{ev.title}</p>
-                <p className="text-[#5B6280]">{ev.city} · {ev.date}</p>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Events Queue ({events.length})</h3>
+              <Button size="sm" variant="secondary" onClick={() => openAddModModal('event')}>
+                <Plus className="w-3.5 h-3.5" /> Add
+              </Button>
+            </div>
+            {events.map((ev) => (
+              <div key={ev.id} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <SafeImage src={ev.image} alt={ev.title} className="w-11 h-11 rounded-lg object-cover shrink-0 border border-[#EBE4DA]" />
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#1E2A5E] truncate">{ev.title}</p>
+                    <p className="text-[#5B6280] truncate">
+                      {ev.city} · {ev.date} · {ev.price === 0 ? 'Free' : formatINR(ev.price)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditModModal('event', ev)}
+                    title="Edit event"
+                    className="text-[#1E2A5E] p-1 hover:bg-[#EEF0FB] rounded-lg cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setEvents((prev) => prev.filter((x) => x.id !== ev.id));
+                      await apiDelete(`/directory/events/${ev.id}/`).catch(() => { });
+                      addToast('Event removed', ev.title, 'info');
+                    }}
+                    title="Delete event"
+                    className="text-[#C9423B] p-1 hover:bg-[#FDF0EF] rounded-lg cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
+
           <div className="bp-card rounded-2xl p-5 space-y-3">
-            <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Jobs Moderation ({jobs.length})</h3>
-            {jobs.slice(0, 5).map((j) => (
-              <div key={j.id} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs">
-                <p className="font-bold text-[#1E2A5E]">{j.title}</p>
-                <p className="text-[#5B6280]">{j.companyName} · {j.type}</p>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Jobs Moderation ({jobs.length})</h3>
+              <Button size="sm" variant="secondary" onClick={() => openAddModModal('job')}>
+                <Plus className="w-3.5 h-3.5" /> Add
+              </Button>
+            </div>
+            {jobs.map((j) => (
+              <div key={j.id} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-bold text-[#1E2A5E] truncate">{j.title}</p>
+                  <p className="text-[#5B6280] truncate">
+                    {j.companyName} · {j.type} · {formatINR(j.salaryMin)}–{formatINR(j.salaryMax)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditModModal('job', j)}
+                    title="Edit job"
+                    className="text-[#1E2A5E] p-1 hover:bg-[#EEF0FB] rounded-lg cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setJobs((prev) => prev.filter((x) => x.id !== j.id));
+                      await apiDelete(`/directory/jobs/${j.id}/`).catch(() => { });
+                      addToast('Job removed', j.title, 'info');
+                    }}
+                    title="Delete job"
+                    className="text-[#C9423B] p-1 hover:bg-[#FDF0EF] rounded-lg cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
         </div>
       )}
 
+      {/* ================= DYNAMIC PLATFORM SETTINGS ================= */}
       {activeTab === 'settings' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bp-card rounded-[24px] p-6 space-y-4">
-            <h2 className="text-base font-display font-bold text-[#1E2A5E]">Site &amp; SEO Information</h2>
-            <Input label="Platform Name" defaultValue="BizPot" />
-            <Input label="Tagline" defaultValue="Discover your neighborhood" />
-            <Input label="Support Email" defaultValue="support@bizpot.in" />
-            <Button variant="primary" size="sm" onClick={() => addToast('Platform settings saved', undefined, 'success')}>
-              Save Settings
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await updateSiteSettings(settingsDraft);
+          }}
+          className="space-y-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-display font-extrabold text-[#1E2A5E]">Platform Settings</h2>
+              <p className="text-xs text-[#5B6280]">All branding, SEO, theme colors, and platform controls are stored in SQLite.</p>
+            </div>
+            <Button type="submit" variant="primary" size="sm">
+              Save All Settings
             </Button>
           </div>
-          <div className="bp-card rounded-[24px] p-6 space-y-4">
-            <h2 className="text-base font-display font-bold text-[#1E2A5E]">Payment Gateway &amp; Roles</h2>
-            <Toggle checked={true} onChange={() => addToast('Razorpay UPI gateway active', undefined, 'info')} label="Razorpay UPI / Cards (INR)" description="Accept Indian UPI, RuPay, Visa, and NetBanking for vendor plans." />
-            <Toggle checked={true} onChange={() => addToast('Email templates synced', undefined, 'info')} label="Automated Welcome & Lead Emails" description="Send branded email notifications for new leads and approvals." />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bp-card rounded-[24px] p-6 space-y-4">
+              <h3 className="text-base font-display font-bold text-[#1E2A5E]">Site &amp; Contact Information</h3>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Input
+                  label="Platform Name"
+                  value={settingsDraft.site_name}
+                  onChange={(e) => setSettingsDraft({ ...settingsDraft, site_name: e.target.value })}
+                />
+                <Input
+                  label="Tagline"
+                  value={settingsDraft.tagline}
+                  onChange={(e) => setSettingsDraft({ ...settingsDraft, tagline: e.target.value })}
+                />
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Input
+                  label="Support Email"
+                  type="email"
+                  value={settingsDraft.support_email}
+                  onChange={(e) => setSettingsDraft({ ...settingsDraft, support_email: e.target.value })}
+                />
+                <Input
+                  label="Support Phone"
+                  value={settingsDraft.support_phone}
+                  onChange={(e) => setSettingsDraft({ ...settingsDraft, support_phone: e.target.value })}
+                />
+              </div>
+              <Input
+                label="Office Address"
+                value={settingsDraft.office_address}
+                onChange={(e) => setSettingsDraft({ ...settingsDraft, office_address: e.target.value })}
+              />
+              <Textarea
+                label="Footer Description"
+                value={settingsDraft.footer_description}
+                onChange={(e) => setSettingsDraft({ ...settingsDraft, footer_description: e.target.value })}
+              />
+              <Input
+                label="Copyright Text"
+                value={settingsDraft.copyright_text}
+                onChange={(e) => setSettingsDraft({ ...settingsDraft, copyright_text: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-6">
+              <div className="bp-card rounded-[24px] p-6 space-y-4">
+                <h3 className="text-base font-display font-bold text-[#1E2A5E]">SEO &amp; Theme Settings</h3>
+                <Input
+                  label="Default SEO Title"
+                  value={settingsDraft.seo_title}
+                  onChange={(e) => setSettingsDraft({ ...settingsDraft, seo_title: e.target.value })}
+                />
+                <Textarea
+                  label="SEO Meta Description"
+                  value={settingsDraft.seo_description}
+                  onChange={(e) => setSettingsDraft({ ...settingsDraft, seo_description: e.target.value })}
+                />
+                <Input
+                  label="SEO Keywords (comma-separated)"
+                  value={settingsDraft.seo_keywords}
+                  onChange={(e) => setSettingsDraft({ ...settingsDraft, seo_keywords: e.target.value })}
+                />
+                <div className="grid grid-cols-3 gap-3">
+                  <Input
+                    label="Primary Color"
+                    type="color"
+                    value={settingsDraft.theme_primary_color || '#E2682B'}
+                    onChange={(e) => setSettingsDraft({ ...settingsDraft, theme_primary_color: e.target.value })}
+                  />
+                  <Input
+                    label="Secondary Color"
+                    type="color"
+                    value={settingsDraft.theme_secondary_color || '#1E2A5E'}
+                    onChange={(e) => setSettingsDraft({ ...settingsDraft, theme_secondary_color: e.target.value })}
+                  />
+                  <Input
+                    label="Accent Color"
+                    type="color"
+                    value={settingsDraft.theme_accent_color || '#F2B33D'}
+                    onChange={(e) => setSettingsDraft({ ...settingsDraft, theme_accent_color: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="bp-card rounded-[24px] p-6 space-y-4">
+                <h3 className="text-base font-display font-bold text-[#1E2A5E]">Platform Controls &amp; Gateways</h3>
+                <Toggle
+                  checked={settingsDraft.allow_registration}
+                  onChange={(v) => setSettingsDraft({ ...settingsDraft, allow_registration: v })}
+                  label="Allow New Registrations"
+                  description="Enable public user & vendor sign-ups."
+                />
+                <Toggle
+                  checked={settingsDraft.auto_approve_listings}
+                  onChange={(v) => setSettingsDraft({ ...settingsDraft, auto_approve_listings: v })}
+                  label="Auto-Approve Vendor Listings"
+                  description="Skip manual Super Admin verification queue for new vendors."
+                />
+                <Toggle
+                  checked={settingsDraft.maintenance_mode}
+                  onChange={(v) => setSettingsDraft({ ...settingsDraft, maintenance_mode: v })}
+                  label="Maintenance Mode"
+                  description="Display maintenance notice to public visitors."
+                />
+                <Toggle
+                  checked={Boolean(settingsDraft.extra_config?.razorpay_enabled ?? true)}
+                  onChange={(v) =>
+                    setSettingsDraft({
+                      ...settingsDraft,
+                      extra_config: { ...settingsDraft.extra_config, razorpay_enabled: v },
+                    })
+                  }
+                  label="Razorpay UPI / Cards (INR)"
+                  description="Accept Indian UPI, RuPay, Visa, and NetBanking for vendor plans."
+                />
+                <Toggle
+                  checked={Boolean(settingsDraft.extra_config?.automated_emails ?? true)}
+                  onChange={(v) =>
+                    setSettingsDraft({
+                      ...settingsDraft,
+                      extra_config: { ...settingsDraft.extra_config, automated_emails: v },
+                    })
+                  }
+                  label="Automated Welcome & Lead Emails"
+                  description="Send branded email notifications for new leads and approvals."
+                />
+              </div>
+            </div>
           </div>
-        </div>
+        </form>
       )}
 
       {/* ================= NEW / EDIT PLAN MODAL (ALL SPECIFIED FIELDS) ================= */}
@@ -1212,32 +2171,55 @@ export function AdminDashboard() {
         </form>
       </Modal>
 
-      {/* NEW CATEGORY MODAL */}
-      <Modal open={catModalOpen} onClose={() => setCatModalOpen(false)} title="Create Category">
+      {/* NEW / EDIT CATEGORY MODAL */}
+      <Modal
+        open={catModalOpen}
+        onClose={() => {
+          setCatModalOpen(false);
+          setEditingCatId(null);
+        }}
+        title={editingCatId ? 'Edit Category' : 'Create Category'}
+      >
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             if (!newCatName.trim()) return;
-            setCategories((prev) => [
-              ...prev,
-              {
-                id: `cat-${Date.now()}`,
-                slug: newCatName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-                name: newCatName.trim(),
-                iconName: newCatIcon,
-                color: newCatColor,
-                bgTint: '#FFF3E6',
-                description: newCatDesc.trim() || 'Local category on BizPot.',
-                listingCount: 0,
-                active: true,
-                order: prev.length + 1,
-                image: categories[0].image,
-              },
-            ]);
-            setNewCatName('');
-            setNewCatDesc('');
-            setCatModalOpen(false);
-            addToast('Category added!', undefined, 'success');
+            const slug = newCatName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+            const payload = {
+              slug,
+              name: newCatName.trim(),
+              iconName: newCatIcon,
+              color: newCatColor,
+              bgTint: '#FFF3E6',
+              description: newCatDesc.trim() || 'Local category on BizPot.',
+              listingCount: 0,
+              active: true,
+              order: categories.length + 1,
+              image: categories[0]?.image || '/images/cat-restaurants.jpg',
+            };
+            try {
+              if (editingCatId) {
+                const updated = await apiPatch(`/directory/categories/${editingCatId}/`, {
+                  name: payload.name,
+                  iconName: payload.iconName,
+                  color: payload.color,
+                  description: payload.description,
+                });
+                setCategories((prev) => prev.map((c) => (c.id === editingCatId ? (updated?.id ? updated : { ...c, ...payload }) : c)));
+                addToast('Category updated!', `${payload.name} saved to database.`, 'success');
+              } else {
+                const created = await apiPost('/directory/categories/', payload);
+                setCategories((prev) => [...prev, created?.id ? created : { ...payload, id: `cat-${Date.now()}` }]);
+                addAuditLog(`Created category ${payload.name}`, `Category: ${slug}`);
+                addToast('Category added!', `${payload.name} saved to database.`, 'success');
+              }
+              setEditingCatId(null);
+              setNewCatName('');
+              setNewCatDesc('');
+              setCatModalOpen(false);
+            } catch (err: any) {
+              addToast('Category save failed', err?.message || 'Could not save category.', 'error');
+            }
           }}
           className="space-y-4"
         >
@@ -1287,28 +2269,613 @@ export function AdminDashboard() {
         )}
       </Drawer>
 
-      {/* LISTING DETAIL DRAWER */}
-      <Drawer open={Boolean(selectedListing)} onClose={() => setSelectedListing(null)} title={selectedListing?.name || ''}>
-        {selectedListing && (
+      {/* LISTING DETAIL SIDEBAR */}
+      <Drawer open={Boolean(selectedListing)} onClose={() => setSelectedListing(null)} title={selectedListing?.name || 'Listing Details'}>
+        {selectedListing && (() => {
+          const live = listings.find((x) => x.id === selectedListing.id) || selectedListing;
+          const catName = categories.find((c) => c.id === live.categoryId)?.name || live.categoryId;
+          const isSuspended = live.status === 'rejected';
+          return (
+            <div className="space-y-5 text-xs">
+              {live.coverImage ? (
+                <SafeImage src={live.coverImage} alt={live.name} className="w-full h-44 rounded-2xl object-cover shadow-sm" />
+              ) : (
+                <div
+                  style={{ backgroundColor: live.logoColor || '#1E2A5E' }}
+                  className="w-full h-32 rounded-2xl flex items-center justify-center text-white font-display font-extrabold text-2xl"
+                >
+                  {live.logoText || live.name.slice(0, 2).toUpperCase()}
+                </div>
+              )}
+
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-display font-extrabold text-[#1E2A5E]">{live.name}</h3>
+                  <p className="text-[#5B6280] mt-0.5">{live.tagline || catName}</p>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <Badge variant={live.isVerified ? 'success' : 'warning'}>
+                    {live.isVerified ? 'Verified' : 'Unverified'}
+                  </Badge>
+                  <Badge variant={live.status === 'approved' ? 'success' : live.status === 'pending' ? 'warning' : 'danger'}>
+                    {isSuspended ? 'Suspended' : live.status}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center bg-[#FFFBF6] border border-[#EBE4DA] rounded-2xl p-3">
+                <div>
+                  <p className="text-[11px] text-[#5B6280]">Rating</p>
+                  <p className="font-bold text-[#1E2A5E] text-sm">{live.rating?.toFixed(1) || '4.5'} ★</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-[#5B6280]">Reviews</p>
+                  <p className="font-bold text-[#1E2A5E] text-sm">{live.reviewCount || 0}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-[#5B6280]">Views</p>
+                  <p className="font-bold text-[#1E2A5E] text-sm">{live.viewsCount || 0}</p>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-white border border-[#EBE4DA] space-y-2.5">
+                <p className="font-display font-bold text-[#1E2A5E] text-sm">Contact &amp; Location</p>
+                <p className="flex items-center gap-2 text-[#1B2140]"><MapPin className="w-3.5 h-3.5 text-[#E2682B]" /> {live.address || `${live.area}, ${live.city}`}</p>
+                <p className="flex items-center gap-2 text-[#1B2140]"><Phone className="w-3.5 h-3.5 text-[#E2682B]" /> {live.phone || 'Not provided'}</p>
+                <p className="flex items-center gap-2 text-[#1B2140]"><Mail className="w-3.5 h-3.5 text-[#E2682B]" /> {live.email || 'Not provided'}</p>
+                {live.website && (
+                  <p className="flex items-center gap-2 text-[#1B2140]"><Globe className="w-3.5 h-3.5 text-[#E2682B]" /> {live.website}</p>
+                )}
+              </div>
+
+              {live.about && (
+                <div className="p-4 rounded-2xl bg-white border border-[#EBE4DA] space-y-1.5">
+                  <p className="font-display font-bold text-[#1E2A5E] text-sm">About Business</p>
+                  <p className="text-[#5B6280] leading-relaxed">{live.about}</p>
+                </div>
+              )}
+
+              {live.amenities?.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="font-display font-bold text-[#1E2A5E]">Amenities &amp; Tags</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {live.amenities.map((a) => (
+                      <span key={a} className="px-2.5 py-1 rounded-lg bg-[#FFF3E6] text-[#E2682B] font-semibold text-[11px]">
+                        {a}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2 pt-3 border-t border-[#EBE4DA]">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => toggleListingVerify(live.id)}
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  {live.isVerified ? 'Unverify Business' : 'Verify Business'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant={isSuspended ? 'secondary' : 'danger'}
+                  onClick={() => toggleListingSuspend(live.id)}
+                >
+                  <XCircle className="w-4 h-4" />
+                  {isSuspended ? 'Reactivate' : 'Suspend'}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => navigate(`/listings/${live.id}`)}>
+                  <Eye className="w-3.5 h-3.5" /> Public Page
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
+      </Drawer>
+
+      {/* ADD BANNER MODAL */}
+      <Modal open={bannerModalOpen} onClose={() => setBannerModalOpen(false)} title="Add Hero Banner / Slider">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!bannerForm.title.trim()) return;
+            try {
+              const payload = {
+                ...bannerForm,
+                image: bannerForm.image || '/images/hero-food-burger.jpg',
+                active: true,
+                order: heroSlides.length + 1,
+              };
+              const created = await apiPost('/cms/hero-slides/', payload);
+              setHeroSlides((prev) => [...prev, created]);
+              setBannerModalOpen(false);
+              setBannerForm({ kicker: '', title: '', subtitle: '', ctaLabel: 'Explore Now', ctaLink: '/listings', cityTag: 'All India', image: '' });
+              addToast('Banner published!', 'Saved to database and active on Home.', 'success');
+            } catch (err: any) {
+              addToast('Failed to add banner', err?.message || 'Error', 'error');
+            }
+          }}
+          className="space-y-4"
+        >
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Input label="Kicker / Badge" required value={bannerForm.kicker} onChange={(e) => setBannerForm({ ...bannerForm, kicker: e.target.value })} placeholder="e.g. Weekend Spotlight" />
+            <Input label="City Tag" value={bannerForm.cityTag} onChange={(e) => setBannerForm({ ...bannerForm, cityTag: e.target.value })} placeholder="All India" />
+          </div>
+          <Input label="Banner Title" required value={bannerForm.title} onChange={(e) => setBannerForm({ ...bannerForm, title: e.target.value })} placeholder="Discover top artisan cafés near you" />
+          <Textarea label="Subtitle" required value={bannerForm.subtitle} onChange={(e) => setBannerForm({ ...bannerForm, subtitle: e.target.value })} />
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Input label="CTA Label" value={bannerForm.ctaLabel} onChange={(e) => setBannerForm({ ...bannerForm, ctaLabel: e.target.value })} />
+            <Input label="CTA Route" value={bannerForm.ctaLink} onChange={(e) => setBannerForm({ ...bannerForm, ctaLink: e.target.value })} />
+          </div>
+          <label className="block rounded-2xl border border-dashed border-[#D8CBB8] hover:border-[#E2682B] p-3.5 cursor-pointer bg-[#FFFBF6]">
+            <span className="block text-xs font-semibold text-[#1E2A5E] mb-1.5">Banner Image</span>
+            <div className="flex items-center gap-3">
+              {bannerForm.image ? (
+                <img src={bannerForm.image} alt="Banner preview" className="w-16 h-12 rounded-xl object-cover" />
+              ) : (
+                <div className="w-12 h-12 rounded-xl bg-[#FFF3E6] text-[#E2682B] flex items-center justify-center">
+                  <Upload className="w-5 h-5" />
+                </div>
+              )}
+              <span className="text-xs font-semibold text-[#5B6280]">
+                {uploadingBannerImg ? 'Uploading...' : bannerForm.image ? 'Image uploaded' : 'Click to upload banner image'}
+              </span>
+            </div>
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setUploadingBannerImg(true);
+                try {
+                  const fd = new FormData();
+                  fd.append('file', file);
+                  fd.append('title', bannerForm.title || 'Hero Banner');
+                  const res = await apiPost<{ url?: string }>('/media/', fd);
+                  if (res?.url) setBannerForm((f) => ({ ...f, image: res.url! }));
+                } finally {
+                  setUploadingBannerImg(false);
+                }
+              }}
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setBannerModalOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="primary">Publish Banner</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* ADD CITY MODAL */}
+      <Modal open={cityModalOpen} onClose={() => setCityModalOpen(false)} title="Add City">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!cityForm.name.trim()) return;
+            try {
+              const slug = cityForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+              const created = await apiPost('/directory/cities/', {
+                ...cityForm,
+                slug,
+                listingCount: listings.filter((l) => l.city.toLowerCase() === cityForm.name.trim().toLowerCase()).length,
+              });
+              setCities((prev) => [...prev, created]);
+              setCityModalOpen(false);
+              setCityForm({ name: '', state: '', tagline: '', popular: true, image: '/images/city-ahmedabad.jpg' });
+              addToast('City added!', `${cityForm.name} saved to database.`, 'success');
+            } catch (err: any) {
+              addToast('Failed to add city', err?.message || 'Error', 'error');
+            }
+          }}
+          className="space-y-4"
+        >
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Input label="City Name" required value={cityForm.name} onChange={(e) => setCityForm({ ...cityForm, name: e.target.value })} placeholder="e.g. Rajkot" />
+            <Input label="State" required value={cityForm.state} onChange={(e) => setCityForm({ ...cityForm, state: e.target.value })} placeholder="e.g. Gujarat" />
+          </div>
+          <Input label="Tagline" value={cityForm.tagline} onChange={(e) => setCityForm({ ...cityForm, tagline: e.target.value })} placeholder="Vibrant heritage & local commerce" />
+          <Toggle label="Mark as Popular City" checked={cityForm.popular} onChange={(v) => setCityForm({ ...cityForm, popular: v })} />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCityModalOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="primary">Save City</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* ADD / EDIT OFFER / EVENT / JOB MODAL (ALL PUBLIC + VENDOR FIELDS) */}
+      <Modal
+        open={Boolean(modModalKind)}
+        onClose={() => {
+          setModModalKind(null);
+          setEditingModId(null);
+        }}
+        title={`${editingModId ? 'Edit' : 'Add'} ${modModalKind || ''}`}
+        maxWidth="max-w-xl"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!modForm.title.trim() || !modModalKind) return;
+            const targetListing = listings.find((l) => l.id === modForm.listingId) || listings[0];
+            try {
+              if (modModalKind === 'offer') {
+                const payload = {
+                  listingId: targetListing?.id || 'lst-1',
+                  vendorId: targetListing?.vendorId || 'vendor-1',
+                  vendorName: targetListing?.name || 'BizPot Partner',
+                  title: modForm.title.trim(),
+                  subtitle: modForm.subtitle.trim() || 'Limited time deal',
+                  badge: modForm.badge.trim() || '20% OFF',
+                  discountText: modForm.discountText.trim() || modForm.badge.trim() || 'Special Offer',
+                  code: modForm.code.trim().toUpperCase() || 'BIZPOT20',
+                  validUntil: modForm.validUntil || '2026-12-31',
+                  city: modForm.city.trim() || targetListing?.city || 'Ahmedabad',
+                  category: modForm.category || 'Restaurants',
+                  image: modOfferImage || targetListing?.coverImage || '/images/hero-food-burger.jpg',
+                  spotlightType: modForm.spotlightType || 'spotlight',
+                  active: modForm.active,
+                };
+                if (editingModId) {
+                  const updated = await apiPatch(`/directory/offers/${editingModId}/`, payload);
+                  setOffers((prev) => prev.map((x) => (x.id === editingModId ? updated : x)));
+                } else {
+                  const created = await apiPost('/directory/offers/', payload);
+                  setOffers((prev) => [created, ...prev]);
+                }
+              } else if (modModalKind === 'event') {
+                const payload = {
+                  listingId: targetListing?.id || 'lst-1',
+                  vendorId: targetListing?.vendorId || 'vendor-1',
+                  organizerName: targetListing?.name || 'BizPot Community',
+                  title: modForm.title.trim(),
+                  category: modForm.category || 'Community',
+                  date: modForm.date || new Date().toISOString().slice(0, 10),
+                  time: modForm.time.trim() || '06:00 PM',
+                  venue: modForm.venue.trim() || `${modForm.city} Center`,
+                  city: modForm.city.trim() || targetListing?.city || 'Ahmedabad',
+                  price: Number(modForm.price) || 0,
+                  description: modForm.subtitle.trim() || 'Local neighborhood event',
+                  image: modEventImages[0] || targetListing?.coverImage || '/images/hero-food-burger.jpg',
+                  images: modEventImages.length > 0 ? modEventImages : [targetListing?.coverImage || '/images/hero-food-burger.jpg'],
+                  status: modForm.status || 'upcoming',
+                };
+                if (editingModId) {
+                  const updated = await apiPatch(`/directory/events/${editingModId}/`, payload);
+                  setEvents((prev) => prev.map((x) => (x.id === editingModId ? updated : x)));
+                } else {
+                  const created = await apiPost('/directory/events/', { ...payload, interestedCount: 1 });
+                  setEvents((prev) => [created, ...prev]);
+                }
+              } else if (modModalKind === 'job') {
+                const skillsList = modForm.skills
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                const payload = {
+                  listingId: targetListing?.id || 'lst-1',
+                  vendorId: targetListing?.vendorId || 'vendor-1',
+                  companyName: targetListing?.name || 'BizPot Partner',
+                  title: modForm.title.trim(),
+                  type: modForm.jobType || 'Full-time',
+                  location: modForm.city.trim() || targetListing?.city || 'Ahmedabad',
+                  salaryMin: Number(modForm.salaryMin) || 15000,
+                  salaryMax: Number(modForm.salaryMax) || 35000,
+                  experience: modForm.experience.trim() || '1-3 years',
+                  postedDate: new Date().toISOString().slice(0, 10),
+                  description: modForm.subtitle.trim() || 'Open role',
+                  skills: skillsList.length > 0 ? skillsList : ['Communication'],
+                  status: modForm.status || 'active',
+                };
+                if (editingModId) {
+                  const updated = await apiPatch(`/directory/jobs/${editingModId}/`, payload);
+                  setJobs((prev) => prev.map((x) => (x.id === editingModId ? updated : x)));
+                } else {
+                  const created = await apiPost('/directory/jobs/', { ...payload, applicantsCount: 0 });
+                  setJobs((prev) => [created, ...prev]);
+                }
+              }
+              setModModalKind(null);
+              setEditingModId(null);
+              setModOfferImage('');
+              setModEventImages([]);
+              addToast(editingModId ? 'Updated!' : 'Item created!', 'Saved to database.', 'success');
+            } catch (err: any) {
+              addToast('Save failed', err?.message || 'Error', 'error');
+            }
+          }}
+          className="space-y-4"
+        >
+          <Select
+            label="Business / Listing"
+            value={modForm.listingId}
+            onChange={(e) => {
+              const chosen = listings.find((l) => l.id === e.target.value);
+              setModForm({
+                ...modForm,
+                listingId: e.target.value,
+                city: chosen?.city || modForm.city,
+              });
+            }}
+            options={
+              listings.length > 0
+                ? listings.map((l) => ({ label: `${l.name} (${l.city})`, value: l.id }))
+                : [{ label: 'BizPot Partner', value: 'lst-1' }]
+            }
+          />
+
+          <Input
+            label={modModalKind === 'job' ? 'Job Title' : 'Title'}
+            required
+            value={modForm.title}
+            onChange={(e) => setModForm({ ...modForm, title: e.target.value })}
+            placeholder={
+              modModalKind === 'offer'
+                ? 'e.g. Winter Courtyard Dining Fest'
+                : modModalKind === 'event'
+                  ? 'e.g. Acoustic Coffee Evening'
+                  : 'e.g. Senior Store Manager'
+            }
+          />
+
+          <Textarea
+            label={modModalKind === 'offer' ? 'Subtitle / Offer Details' : 'Description'}
+            rows={2}
+            required
+            value={modForm.subtitle}
+            onChange={(e) => setModForm({ ...modForm, subtitle: e.target.value })}
+            placeholder="Shown on public website cards and detail pages..."
+          />
+
+          {modModalKind === 'offer' && (
+            <>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Select
+                  label="Category"
+                  value={modForm.category}
+                  onChange={(e) => setModForm({ ...modForm, category: e.target.value })}
+                  options={
+                    categories.length > 0
+                      ? categories.map((c) => ({ label: c.name, value: c.name }))
+                      : [{ label: 'Restaurants', value: 'Restaurants' }]
+                  }
+                />
+                <Input label="City" required value={modForm.city} onChange={(e) => setModForm({ ...modForm, city: e.target.value })} />
+              </div>
+              <div className="grid sm:grid-cols-3 gap-3">
+                <Input label="Badge" value={modForm.badge} onChange={(e) => setModForm({ ...modForm, badge: e.target.value })} placeholder="25% OFF" />
+                <Input label="Discount Text" value={modForm.discountText} onChange={(e) => setModForm({ ...modForm, discountText: e.target.value })} placeholder="Flat ₹500 OFF" />
+                <Input label="Promo Code" value={modForm.code} onChange={(e) => setModForm({ ...modForm, code: e.target.value.toUpperCase() })} placeholder="BIZPOT25" />
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Input label="Valid Until" type="date" value={modForm.validUntil} onChange={(e) => setModForm({ ...modForm, validUntil: e.target.value })} />
+                <Select
+                  label="Placement Type"
+                  value={modForm.spotlightType}
+                  onChange={(e) => setModForm({ ...modForm, spotlightType: e.target.value as 'spotlight' | 'featured' | 'deal' })}
+                  options={[
+                    { label: 'Spotlight', value: 'spotlight' },
+                    { label: 'Featured Deal', value: 'featured' },
+                    { label: 'Flash Deal', value: 'deal' },
+                  ]}
+                />
+              </div>
+              <Toggle label="Active on Public Website" checked={modForm.active} onChange={(v) => setModForm({ ...modForm, active: v })} />
+              <label className="block rounded-2xl border border-dashed border-[#D8CBB8] hover:border-[#E2682B] p-3.5 cursor-pointer bg-[#FFFBF6]">
+                <span className="block text-xs font-semibold text-[#1E2A5E] mb-1.5">Offer Photo</span>
+                <div className="flex items-center gap-3">
+                  {modOfferImage ? (
+                    <img src={modOfferImage} alt="Offer preview" className="w-16 h-12 rounded-xl object-cover" />
+                  ) : (
+                    <div className="w-12 h-12 rounded-xl bg-[#FFF3E6] text-[#E2682B] flex items-center justify-center">
+                      <Upload className="w-5 h-5" />
+                    </div>
+                  )}
+                  <span className="text-xs font-semibold text-[#5B6280]">
+                    {uploadingModMedia ? 'Uploading...' : modOfferImage ? 'Photo uploaded (click to change)' : 'Click to upload offer photo'}
+                  </span>
+                </div>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setUploadingModMedia(true);
+                    try {
+                      const fd = new FormData();
+                      fd.append('file', file);
+                      fd.append('title', modForm.title || 'Offer Photo');
+                      const res = await apiPost<{ url?: string }>('/media/', fd);
+                      if (res?.url) setModOfferImage(res.url);
+                    } finally {
+                      setUploadingModMedia(false);
+                    }
+                  }}
+                />
+              </label>
+            </>
+          )}
+
+          {modModalKind === 'event' && (
+            <>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Select
+                  label="Event Category"
+                  value={modForm.category}
+                  onChange={(e) => setModForm({ ...modForm, category: e.target.value })}
+                  options={[
+                    { label: 'Community', value: 'Community' },
+                    { label: 'Workshop', value: 'Workshop' },
+                    { label: 'Food & Dining', value: 'Food & Dining' },
+                    { label: 'Music & Arts', value: 'Music & Arts' },
+                    { label: 'Business & Networking', value: 'Business & Networking' },
+                    { label: 'Wellness', value: 'Wellness' },
+                  ]}
+                />
+                <Input label="City" required value={modForm.city} onChange={(e) => setModForm({ ...modForm, city: e.target.value })} />
+              </div>
+              <div className="grid sm:grid-cols-3 gap-3">
+                <Input label="Date" type="date" required value={modForm.date} onChange={(e) => setModForm({ ...modForm, date: e.target.value })} />
+                <Input label="Time" value={modForm.time} onChange={(e) => setModForm({ ...modForm, time: e.target.value })} placeholder="06:00 PM" />
+                <Input label="Ticket Price (₹)" type="number" min={0} value={String(modForm.price)} onChange={(e) => setModForm({ ...modForm, price: Number(e.target.value) })} hint="0 = Free Entry" />
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Input label="Venue / Address" required value={modForm.venue} onChange={(e) => setModForm({ ...modForm, venue: e.target.value })} placeholder="e.g. Navrangpura Courtyard" />
+                <Select
+                  label="Status"
+                  value={modForm.status}
+                  onChange={(e) => setModForm({ ...modForm, status: e.target.value })}
+                  options={[
+                    { label: 'Upcoming', value: 'upcoming' },
+                    { label: 'Past', value: 'past' },
+                  ]}
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="block rounded-2xl border border-dashed border-[#D8CBB8] hover:border-[#E2682B] p-3.5 cursor-pointer bg-[#FFFBF6]">
+                  <span className="block text-xs font-semibold text-[#1E2A5E] mb-1">
+                    Event Photos (Select multiple)
+                  </span>
+                  <span className="text-xs text-[#5B6280]">
+                    {uploadingModMedia ? 'Uploading photos...' : `Click to add one or more event photos (${modEventImages.length} added)`}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={async (e) => {
+                      const files = Array.from(e.target.files || []);
+                      if (!files.length) return;
+                      setUploadingModMedia(true);
+                      try {
+                        const uploaded: string[] = [];
+                        for (const f of files) {
+                          const fd = new FormData();
+                          fd.append('file', f);
+                          fd.append('title', modForm.title || 'Event Photo');
+                          const res = await apiPost<{ url?: string }>('/media/', fd);
+                          if (res?.url) uploaded.push(res.url);
+                        }
+                        setModEventImages((prev) => [...prev, ...uploaded]);
+                      } finally {
+                        setUploadingModMedia(false);
+                      }
+                    }}
+                  />
+                </label>
+                {modEventImages.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {modEventImages.map((img, i) => (
+                      <div key={i} className="relative w-16 h-12 rounded-xl overflow-hidden border border-[#EBE4DA]">
+                        <img src={img} alt={`Event ${i + 1}`} className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setModEventImages((prev) => prev.filter((_, idx) => idx !== i))}
+                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white text-[10px] flex items-center justify-center cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {modModalKind === 'job' && (
+            <>
+              <div className="grid sm:grid-cols-3 gap-3">
+                <Select
+                  label="Job Type"
+                  value={modForm.jobType}
+                  onChange={(e) => setModForm({ ...modForm, jobType: e.target.value })}
+                  options={[
+                    { label: 'Full-time', value: 'Full-time' },
+                    { label: 'Part-time', value: 'Part-time' },
+                    { label: 'Contract', value: 'Contract' },
+                    { label: 'Internship', value: 'Internship' },
+                  ]}
+                />
+                <Input label="Location / City" required value={modForm.city} onChange={(e) => setModForm({ ...modForm, city: e.target.value })} />
+                <Input label="Experience" value={modForm.experience} onChange={(e) => setModForm({ ...modForm, experience: e.target.value })} placeholder="e.g. 1-3 years" />
+              </div>
+              <div className="grid sm:grid-cols-3 gap-3">
+                <Input label="Min Salary (₹/mo)" type="number" min={0} value={String(modForm.salaryMin)} onChange={(e) => setModForm({ ...modForm, salaryMin: Number(e.target.value) })} />
+                <Input label="Max Salary (₹/mo)" type="number" min={0} value={String(modForm.salaryMax)} onChange={(e) => setModForm({ ...modForm, salaryMax: Number(e.target.value) })} />
+                <Select
+                  label="Status"
+                  value={modForm.status}
+                  onChange={(e) => setModForm({ ...modForm, status: e.target.value })}
+                  options={[
+                    { label: 'Active', value: 'active' },
+                    { label: 'Closed', value: 'closed' },
+                  ]}
+                />
+              </div>
+              <Input
+                label="Required Skills (comma-separated)"
+                value={modForm.skills}
+                onChange={(e) => setModForm({ ...modForm, skills: e.target.value })}
+                placeholder="e.g. Communication, POS Billing, Inventory"
+              />
+            </>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setModModalKind(null);
+                setEditingModId(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={uploadingModMedia}>
+              {editingModId ? 'Save Changes' : 'Create'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* INQUIRY DETAIL DRAWER */}
+      <Drawer open={Boolean(selectedInquiry)} onClose={() => setSelectedInquiry(null)} title="Inquiry Details">
+        {selectedInquiry && (
           <div className="space-y-4 text-xs">
-            <SafeImage src={selectedListing.coverImage} alt={selectedListing.name} className="w-full h-44 rounded-2xl object-cover" />
-            <p className="text-sm font-bold text-[#1E2A5E]">{selectedListing.tagline}</p>
-            <p className="text-[#5B6280]">{selectedListing.address}</p>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => {
-                  setListings((prev) => prev.map((x) => (x.id === selectedListing.id ? { ...x, status: 'approved', isVerified: true } : x)));
-                  setSelectedListing(null);
-                  addToast('Listing approved', undefined, 'success');
-                }}
-              >
-                Approve &amp; Verify
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => navigate(`/listings/${selectedListing.id}`)}>
-                <Eye className="w-3.5 h-3.5" /> Open Live
-              </Button>
+            <div className="p-4 rounded-2xl bg-[#FFFBF6] border border-[#EBE4DA] space-y-1.5">
+              <p className="text-sm font-display font-bold text-[#1E2A5E]">
+                {selectedInquiry.customerName} &rarr; {selectedInquiry.vendorName}
+              </p>
+              <p className="text-[#E2682B] font-semibold">{selectedInquiry.subject}</p>
+              <p className="text-[#5B6280] font-mono-num">
+                {selectedInquiry.customerPhone} · {selectedInquiry.customerEmail} · {selectedInquiry.date}
+              </p>
+            </div>
+            <div className="p-4 rounded-2xl bg-white border border-[#EBE4DA]">
+              <p className="font-bold text-[#1E2A5E] mb-1">Customer Message</p>
+              <p className="text-[#5B6280] leading-relaxed">{selectedInquiry.message}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {(['New', 'Contacted', 'Closed'] as const).map((st) => (
+                <Button
+                  key={st}
+                  size="sm"
+                  variant={selectedInquiry.status === st ? 'primary' : 'secondary'}
+                  onClick={async () => {
+                    await apiPatch(`/directory/inquiries/${selectedInquiry.id}/`, { status: st }).catch(() => { });
+                    setSelectedInquiry({ ...selectedInquiry, status: st });
+                    addToast(`Inquiry marked as ${st}`, undefined, 'success');
+                  }}
+                >
+                  {st}
+                </Button>
+              ))}
             </div>
           </div>
         )}

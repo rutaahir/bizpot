@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { motion } from 'motion/react';
 import {
   Area,
   AreaChart,
@@ -14,9 +15,11 @@ import {
 import {
   BarChart3,
   Bell,
+  BookOpen,
   Briefcase,
   CalendarHeart,
   CheckCircle2,
+  Clock,
   CreditCard,
   Crown,
   Download,
@@ -28,6 +31,10 @@ import {
   Lock,
   MessageSquare,
   Package,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
   Phone,
   Plus,
   Settings,
@@ -38,11 +45,13 @@ import {
   Upload,
   Users,
   Wrench,
+  X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { VENDOR_ANALYTICS_SERIES } from '../../data/mockData';
+import { apiDelete, apiPatch, apiPost } from '../../api/client';
 import { MEDIA } from '../../data/media';
-import { checkPlanLimit, formatINR } from '../../utils/bizpotRules';
+import type { WorkingHour } from '../../data/types';
+import { checkPlanLimit, formatINR, formatVendorNotification } from '../../utils/bizpotRules';
 import { DashboardLayout, type DashboardNavItem } from '../../layouts/DashboardLayout';
 import {
   Badge,
@@ -55,15 +64,21 @@ import {
   Textarea,
   Toggle,
 } from '../../components/ui/Primitives';
-import { LockBlurOverlay, Modal, SafeImage, Tabs, UpgradeBanner } from '../../components/ui/Overlays';
+import { EmptyState, LockBlurOverlay, Modal, SafeImage, Tabs, UpgradeBanner } from '../../components/ui/Overlays';
+import { BrochureStudio } from '../../components/brochure/BrochureStudio';
+import { resolvePlanTier } from '../../lib/brochure/config';
 
 export function VendorDashboard() {
   const { section } = useParams();
   const navigate = useNavigate();
   const {
+    isBootstrapping,
     demoRole,
     capabilities,
     currentVendorId,
+    userProfile,
+    categories,
+    vendors,
     listings,
     setListings,
     services,
@@ -87,21 +102,48 @@ export function VendorDashboard() {
     purchaseVendorPlan,
     notifications,
     markNotificationRead,
+    vendorAnalytics,
+    refreshBootstrap,
+    authLogout,
     addToast,
   } = useApp();
+
+  const vendorSeries = useMemo(
+    () => vendorAnalytics.map((pt) => ({ ...pt, day: pt.month, inquiries: pt.leads ?? 0, clicks: pt.listings ?? 0 })),
+    [vendorAnalytics]
+  );
 
   const activeTab = section || 'overview';
   const setTab = (id: string) => navigate(id === 'overview' ? '/vendor' : `/vendor/${id}`);
 
-  // Determine effective plan for the active Vendor Demo Role
-  const hasActivePlan = capabilities.vendorCanSeeLeadDetails; // true for Gold, Platinum, or Admin; false for vendor_free
+  // Determine effective plan dynamically from vendor's purchased plan in DB
+  const myVendor = vendors.find((v) => v.id === currentVendorId);
   const activePlan = useMemo(() => {
+    if (myVendor?.planId) {
+      const matched = plans.find((p) => p.id === myVendor.planId);
+      if (matched) return matched;
+    }
+    if (capabilities.activePlanId) {
+      const matched = plans.find((p) => p.id === capabilities.activePlanId);
+      if (matched) return matched;
+    }
     if (demoRole === 'vendor_platinum') return plans.find((p) => p.slug === 'platinum') || plans[1];
     if (demoRole === 'vendor_gold' || demoRole === 'admin') return plans.find((p) => p.slug === 'gold') || plans[0];
     return null;
-  }, [demoRole, plans]);
+  }, [myVendor?.planId, capabilities.activePlanId, demoRole, plans]);
 
-  const myListing = listings.find((l) => l.vendorId === currentVendorId) || listings[0];
+  const hasActivePlan =
+    demoRole === 'admin' ||
+    Boolean(activePlan) ||
+    capabilities.vendorCanSeeLeadDetails;
+
+  const canSeeInquiries = demoRole === 'admin' || Boolean(activePlan?.features?.inquiryDetails);
+  const canSeeJobApps = demoRole === 'admin' || Boolean(activePlan?.features?.jobApplicationDetails);
+  const canManageReviews = demoRole === 'admin' || Boolean(activePlan?.features?.reviewManagement);
+  const canDownloadBrochure = demoRole === 'admin' || Boolean(activePlan?.features?.brochureDownload);
+  const canSeeAnalytics = demoRole === 'admin' || Boolean(activePlan?.features?.analyticsAccess);
+
+  const myListing = listings.find((l) => l.vendorId === currentVendorId);
   const myServices = services.filter((s) => s.vendorId === currentVendorId);
   const myProducts = products.filter((p) => p.vendorId === currentVendorId);
   const myJobs = jobs.filter((j) => j.vendorId === currentVendorId);
@@ -112,7 +154,14 @@ export function VendorDashboard() {
   const myApps = jobApplications.filter((a) => a.vendorId === currentVendorId);
   const myReviews = reviews.filter((r) => r.vendorId === currentVendorId);
   const myPayments = payments.filter((p) => p.vendorId === currentVendorId);
-  const vendorNotifs = notifications.filter((n) => n.audience === 'vendor' || n.audience === 'all');
+  const vendorNotifs = notifications.filter(
+    (n) => n.audience === 'vendor' && (n.userId ? n.userId === currentVendorId : currentVendorId === 'vendor-1')
+  );
+
+  const isSuspended = myVendor?.status === 'Suspended' || myListing?.status === 'rejected';
+  const isVerifiedVendor =
+    demoRole === 'admin' ||
+    Boolean(myVendor?.isVerified || myListing?.isVerified || userProfile.vendorIsVerified);
 
   // Limits based on active plan (free vendor has modest starter caps)
   const limits = activePlan?.limits || { products: 3, services: 3, events: 2, jobs: 2, galleryImages: 4 };
@@ -123,29 +172,108 @@ export function VendorDashboard() {
     { label: 'Events', ...checkPlanLimit(myEvents.length, limits.events) },
   ];
 
+  const DEFAULT_HOURS: WorkingHour[] = [
+    { day: 'Monday', open: '09:00 AM', close: '09:00 PM', closed: false },
+    { day: 'Tuesday', open: '09:00 AM', close: '09:00 PM', closed: false },
+    { day: 'Wednesday', open: '09:00 AM', close: '09:00 PM', closed: false },
+    { day: 'Thursday', open: '09:00 AM', close: '09:00 PM', closed: false },
+    { day: 'Friday', open: '09:00 AM', close: '09:00 PM', closed: false },
+    { day: 'Saturday', open: '10:00 AM', close: '10:00 PM', closed: false },
+    { day: 'Sunday', open: '10:00 AM', close: '08:00 PM', closed: false },
+  ];
+
   // Sub-tabs & Modals
   const [profileSubTab, setProfileSubTab] = useState('basic');
   const [profileDraft, setProfileDraft] = useState({
-    name: myListing.name,
-    tagline: myListing.tagline,
-    about: myListing.about,
-    phone: myListing.phone,
-    email: myListing.email,
-    website: myListing.website,
-    address: myListing.address,
-    seoTitle: `${myListing.name} — Best in ${myListing.city}`,
+    name: myListing?.name || myVendor?.businessName || userProfile.firstName || 'My Business',
+    tagline: myListing?.tagline || '',
+    categoryId: myListing?.categoryId || categories[0]?.id || 'cat-1',
+    establishedYear: myListing?.establishedYear || 2024,
+    priceTier: (myListing?.priceTier || '₹₹') as '₹' | '₹₹' | '₹₹₹',
+    isOpenNow: myListing?.isOpenNow ?? true,
+    about: myListing?.about || '',
+    logoUrl: myListing?.logoUrl || '',
+    coverImage: myListing?.coverImage || '',
+    videoUrl: myListing?.videoUrl || '',
+    phone: myListing?.phone || myVendor?.phone || userProfile.phone || '',
+    phone2: (myListing?.socials as Record<string, string> | undefined)?.phone2 || '',
+    whatsapp: myListing?.whatsapp || myListing?.phone || '',
+    email: myListing?.email || myVendor?.email || userProfile.email || '',
+    website: myListing?.website || '',
+    city: myListing?.city || userProfile.city || 'Ahmedabad',
+    area: myListing?.area || '',
+    landmark: (myListing?.socials as Record<string, string> | undefined)?.landmark || '',
+    state: (myListing?.socials as Record<string, string> | undefined)?.state || 'Gujarat',
+    country: (myListing?.socials as Record<string, string> | undefined)?.country || 'India',
+    pincode: (myListing?.socials as Record<string, string> | undefined)?.pincode || '',
+    address: myListing?.address || '',
+    brochureTitle: myListing?.brochureTitle || '',
+    socials: myListing?.socials || { instagram: '', facebook: '', linkedin: '', youtube: '' },
+    workingHours: myListing?.workingHours?.length ? myListing.workingHours : DEFAULT_HOURS,
+    amenities: myListing?.amenities || ['Verified Contact'],
+    seoTitle: `${myListing?.name || myVendor?.businessName || 'Business'} — Best in ${myListing?.city || userProfile.city}`,
   });
+  const [newAmenity, setNewAmenity] = useState('');
+  const [uploadingProfileMedia, setUploadingProfileMedia] = useState<'logo' | 'banner' | 'gallery' | 'brochure' | null>(null);
+
+  useEffect(() => {
+    if (myListing) {
+      setProfileDraft({
+        name: myListing.name,
+        tagline: myListing.tagline,
+        categoryId: myListing.categoryId || categories[0]?.id || 'cat-1',
+        establishedYear: myListing.establishedYear || 2024,
+        priceTier: myListing.priceTier || '₹₹',
+        isOpenNow: myListing.isOpenNow ?? true,
+        about: myListing.about,
+        logoUrl: myListing.logoUrl || '',
+        coverImage: myListing.coverImage || '',
+        videoUrl: myListing.videoUrl || '',
+        phone: myListing.phone,
+        phone2: (myListing.socials as Record<string, string> | undefined)?.phone2 || '',
+        whatsapp: myListing.whatsapp || myListing.phone,
+        email: myListing.email,
+        website: myListing.website,
+        city: myListing.city,
+        area: myListing.area,
+        landmark: (myListing.socials as Record<string, string> | undefined)?.landmark || '',
+        state: (myListing.socials as Record<string, string> | undefined)?.state || 'Gujarat',
+        country: (myListing.socials as Record<string, string> | undefined)?.country || 'India',
+        pincode: (myListing.socials as Record<string, string> | undefined)?.pincode || '',
+        address: myListing.address,
+        brochureTitle: myListing.brochureTitle || '',
+        socials: myListing.socials || { instagram: '', facebook: '', linkedin: '', youtube: '' },
+        workingHours: myListing.workingHours?.length ? myListing.workingHours : DEFAULT_HOURS,
+        amenities: myListing.amenities || [],
+        seoTitle: `${myListing.name} — Best in ${myListing.city}`,
+      });
+    }
+  }, [myListing?.id]);
 
   const [inqBucket, setInqBucket] = useState<'upcoming' | 'previous'>('upcoming');
   const [appBucket, setAppBucket] = useState<'upcoming' | 'previous'>('upcoming');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
-  // Quick Add modals for Services / Products / Jobs / Events / Offers
+  // Quick Add / Edit modals for Services / Products / Jobs / Events / Offers
   const [addModal, setAddModal] = useState<'service' | 'product' | 'job' | 'event' | 'offer' | null>(null);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newPrice, setNewPrice] = useState('1500');
+  const [newOriginalPrice, setNewOriginalPrice] = useState('1800');
+  const [newSalaryMax, setNewSalaryMax] = useState('35000');
   const [newExtra, setNewExtra] = useState('60 mins');
+  const [newCategory, setNewCategory] = useState(categories[0]?.name || 'Restaurants');
+  const [newJobType, setNewJobType] = useState<'Full-time' | 'Part-time' | 'Remote' | 'Contract' | 'Internship'>('Full-time');
+  const [newSkills, setNewSkills] = useState('Communication, Customer Service');
+  const [newLocation, setNewLocation] = useState(myListing?.city || 'Ahmedabad');
+  const [newDate, setNewDate] = useState('2026-12-31');
+  const [newVenue, setNewVenue] = useState('');
+  const [newPromoCode, setNewPromoCode] = useState('BIZPOT20');
+  const [newSpotlightType, setNewSpotlightType] = useState<'weekend' | 'spotlight' | 'new-arrival'>('weekend');
+  const [newOfferImage, setNewOfferImage] = useState('');
+  const [newEventImages, setNewEventImages] = useState<string[]>([]);
+  const [uploadingModalMedia, setUploadingModalMedia] = useState(false);
 
   // Checkout Modal for Subscription & Billing
   const [checkoutPlanId, setCheckoutPlanId] = useState<string | null>(null);
@@ -170,99 +298,148 @@ export function VendorDashboard() {
     { id: 'inquiries', label: 'Inquiries', icon: MessageSquare, badge: myInquiries.length },
     { id: 'reviews', label: 'Reviews', icon: Star, badge: myReviews.length },
     { id: 'gallery', label: 'Gallery & Brochure', icon: ImageIcon },
+    { id: 'brochure', label: 'Brochure', icon: hasActivePlan ? BookOpen : Lock, badge: hasActivePlan ? undefined : 'Pro' },
     { id: 'offers', label: 'Offers', icon: Tag, badge: myOffers.length },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { id: 'subscription', label: 'Subscription & Billing', icon: CreditCard },
+    { id: 'plans', label: 'My Plan & Billing', icon: Crown, badge: activePlan?.name || 'Free' },
     { id: 'notifications', label: 'Notifications', icon: Bell, badge: vendorNotifs.filter((n) => !n.read).length },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
-  const handleSaveNewItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!addModal || !newTitle.trim()) return;
-    const numPrice = Number(newPrice) || 999;
+  const openEditModal = (kind: 'service' | 'product' | 'job' | 'event' | 'offer', item: any) => {
+    setEditingItemId(item.id);
+    setAddModal(kind);
+    setNewTitle(item.title || '');
+    setNewDesc(item.description || item.subtitle || '');
+    setNewCategory(item.category || categories[0]?.name || 'Restaurants');
+    setNewLocation(item.city || item.location || myListing?.city || 'Ahmedabad');
+    if (kind === 'service') {
+      setNewPrice(String(item.price ?? 0));
+      setNewExtra(item.duration || '60 mins');
+      setNewOfferImage(item.image || '');
+    } else if (kind === 'product') {
+      setNewPrice(String(item.price ?? 0));
+      setNewOriginalPrice(String(item.originalPrice ?? item.price ?? 0));
+      setNewEventImages(item.images || []);
+    } else if (kind === 'job') {
+      setNewJobType(item.type || 'Full-time');
+      setNewPrice(String(item.salaryMin ?? 20000));
+      setNewSalaryMax(String(item.salaryMax ?? 35000));
+      setNewExtra(item.experience || '1-3 yrs');
+      setNewSkills(Array.isArray(item.skills) ? item.skills.join(', ') : '');
+    } else if (kind === 'event') {
+      setNewPrice(String(item.price ?? 0));
+      setNewDate(item.date || '2026-12-24');
+      setNewExtra(item.time || '07:00 PM - 10:00 PM');
+      setNewVenue(item.venue || '');
+      setNewEventImages(item.images?.length ? item.images : item.image ? [item.image] : []);
+    } else if (kind === 'offer') {
+      setNewExtra(item.badge || '20% OFF');
+      setNewPromoCode(item.code || 'BIZPOT20');
+      setNewDate(item.validUntil || '2026-12-31');
+      setNewSpotlightType(item.spotlightType || 'weekend');
+      setNewOfferImage(item.image || '');
+    }
+  };
 
-    if (addModal === 'service') {
-      setServices((prev) => [
-        {
-          id: `srv-${Date.now()}`,
+  const handleSaveNewItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addModal || !newTitle.trim() || !myListing) return;
+    const numPrice = Number(newPrice) || 0;
+    const origPrice = Math.max(numPrice, Number(newOriginalPrice) || numPrice);
+    const discountPct = origPrice > numPrice ? Math.round(((origPrice - numPrice) / origPrice) * 100) : 0;
+
+    try {
+      if (addModal === 'service') {
+        const payload = {
           listingId: myListing.id,
           vendorId: currentVendorId,
           title: newTitle.trim(),
-          category: 'Restaurants',
+          category: newCategory || 'Services',
           description: newDesc.trim() || 'Tailored local service by our team.',
           price: numPrice,
           duration: newExtra || '60 mins',
-          image: MEDIA.dining,
+          image: newOfferImage || MEDIA.dining,
           active: true,
-        },
-        ...prev,
-      ]);
-    } else if (addModal === 'product') {
-      setProducts((prev) => [
-        {
-          id: `prd-${Date.now()}`,
+        };
+        if (editingItemId) {
+          const updated = await apiPatch(`/directory/services/${editingItemId}/`, payload);
+          setServices((prev) => prev.map((x) => (x.id === editingItemId ? updated : x)));
+        } else {
+          const created = await apiPost('/directory/services/', payload);
+          setServices((prev) => [created, ...prev]);
+        }
+      } else if (addModal === 'product') {
+        const payload = {
           listingId: myListing.id,
           vendorId: currentVendorId,
           title: newTitle.trim(),
-          category: 'Gourmet',
+          category: newCategory || 'Store',
           description: newDesc.trim() || 'Crafted locally in small batches.',
           price: numPrice,
-          originalPrice: Math.round(numPrice * 1.2),
-          discountPercent: 17,
+          originalPrice: origPrice,
+          discountPercent: discountPct,
           inStock: true,
-          images: [MEDIA.boutique],
+          images: newEventImages.length > 0 ? newEventImages : [MEDIA.boutique],
           rating: 5.0,
-          city: myListing.city,
-        },
-        ...prev,
-      ]);
-    } else if (addModal === 'job') {
-      setJobs((prev) => [
-        {
-          id: `job-${Date.now()}`,
+          city: newLocation || myListing.city,
+        };
+        if (editingItemId) {
+          const updated = await apiPatch(`/directory/products/${editingItemId}/`, payload);
+          setProducts((prev) => prev.map((x) => (x.id === editingItemId ? updated : x)));
+        } else {
+          const created = await apiPost('/directory/products/', payload);
+          setProducts((prev) => [created, ...prev]);
+        }
+      } else if (addModal === 'job') {
+        const payload = {
           listingId: myListing.id,
           vendorId: currentVendorId,
           companyName: myListing.name,
           title: newTitle.trim(),
-          type: 'Full-time',
-          location: myListing.city,
+          type: newJobType,
+          location: newLocation || myListing.city,
           salaryMin: numPrice,
-          salaryMax: Math.round(numPrice * 1.35),
+          salaryMax: Math.max(numPrice, Number(newSalaryMax) || Math.round(numPrice * 1.35)),
           experience: newExtra || '1-3 yrs',
-          postedDate: '2026-12-02',
+          postedDate: new Date().toISOString().slice(0, 10),
           description: newDesc.trim() || 'Join our neighborhood team.',
-          skills: ['Hospitality', 'Teamwork'],
+          skills: newSkills.split(',').map((s) => s.trim()).filter(Boolean),
           status: 'active',
-          applicantsCount: 0,
-        },
-        ...prev,
-      ]);
-    } else if (addModal === 'event') {
-      setEvents((prev) => [
-        {
-          id: `evt-${Date.now()}`,
+        };
+        if (editingItemId) {
+          const updated = await apiPatch(`/directory/jobs/${editingItemId}/`, payload);
+          setJobs((prev) => prev.map((x) => (x.id === editingItemId ? updated : x)));
+        } else {
+          const created = await apiPost('/directory/jobs/', { ...payload, applicantsCount: 0 });
+          setJobs((prev) => [created, ...prev]);
+        }
+      } else if (addModal === 'event') {
+        const payload = {
           listingId: myListing.id,
           vendorId: currentVendorId,
           organizerName: myListing.name,
           title: newTitle.trim(),
-          category: 'Food & Music',
-          date: '2026-12-24',
+          category: newCategory || 'Community',
+          date: newDate || '2026-12-24',
           time: newExtra || '07:00 PM - 10:00 PM',
-          venue: `${myListing.name}, ${myListing.area}`,
-          city: myListing.city,
+          venue: newVenue.trim() || `${myListing.name}, ${myListing.area || myListing.city}`,
+          city: newLocation || myListing.city,
           price: numPrice,
           description: newDesc.trim() || 'Neighborhood gathering.',
-          image: MEDIA.localEvent,
-          interestedCount: 1,
+          image: newEventImages[0] || MEDIA.localEvent,
+          images: newEventImages.length > 0 ? newEventImages : [MEDIA.localEvent],
           status: 'upcoming',
-        },
-        ...prev,
-      ]);
-    } else if (addModal === 'offer') {
-      setOffers((prev) => [
-        {
-          id: `off-${Date.now()}`,
+        };
+        if (editingItemId) {
+          const updated = await apiPatch(`/directory/events/${editingItemId}/`, payload);
+          setEvents((prev) => prev.map((x) => (x.id === editingItemId ? updated : x)));
+        } else {
+          const created = await apiPost('/directory/events/', { ...payload, interestedCount: 1 });
+          setEvents((prev) => [created, ...prev]);
+        }
+      } else if (addModal === 'offer') {
+        const payload = {
           listingId: myListing.id,
           vendorId: currentVendorId,
           vendorName: myListing.name,
@@ -270,22 +447,158 @@ export function VendorDashboard() {
           subtitle: newDesc.trim() || 'Limited time neighborhood promotion.',
           badge: newExtra || '20% OFF',
           discountText: 'BizPot Exclusive',
-          code: 'BIZPOT20',
-          validUntil: '2026-12-31',
-          city: myListing.city,
-          category: 'Restaurants',
-          image: MEDIA.dining,
-          spotlightType: 'weekend',
+          code: newPromoCode.trim().toUpperCase() || 'BIZPOT20',
+          validUntil: newDate || '2026-12-31',
+          city: newLocation || myListing.city,
+          category: newCategory || 'Restaurants',
+          image: newOfferImage || MEDIA.dining,
+          spotlightType: newSpotlightType,
           active: true,
-        },
-        ...prev,
-      ]);
+        };
+        if (editingItemId) {
+          const updated = await apiPatch(`/directory/offers/${editingItemId}/`, payload);
+          setOffers((prev) => prev.map((x) => (x.id === editingItemId ? updated : x)));
+        } else {
+          const created = await apiPost('/directory/offers/', payload);
+          setOffers((prev) => [created, ...prev]);
+        }
+      }
+      setNewOfferImage('');
+      setNewEventImages([]);
+      addToast(
+        editingItemId ? `Updated ${addModal}` : `Added new ${addModal}`,
+        `${newTitle.trim()} saved to database.`,
+        'success'
+      );
+    } catch (err: any) {
+      addToast('Save failed', err?.message || 'Could not save item.', 'error');
     }
-    addToast(`Added new ${addModal}`, newTitle.trim(), 'success');
+    setEditingItemId(null);
     setNewTitle('');
     setNewDesc('');
     setAddModal(null);
   };
+
+  if (isBootstrapping) {
+    return (
+      <div className="min-h-screen bp-mesh-bg flex items-center justify-center p-6">
+        <div className="bg-white/95 rounded-[28px] border border-[#EBE4DA] shadow-lg px-8 py-7 text-center space-y-3">
+          <div className="w-10 h-10 mx-auto rounded-full border-4 border-[#FFF3E6] border-t-[#E2682B] animate-spin" />
+          <p className="text-sm font-display font-bold text-[#1E2A5E]">Loading Vendor Workspace...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isSuspended || !isVerifiedVendor || !myListing) {
+    const bizName = myListing?.name || myVendor?.businessName || userProfile.firstName || 'Your Business';
+    const bizCity = myListing?.city || myVendor?.city || userProfile.city || 'Ahmedabad';
+    const bizCategory = myVendor?.category || 'Local Business';
+    return (
+      <div className="min-h-screen bp-mesh-bg flex items-center justify-center p-4 sm:p-8">
+        <motion.div
+          initial={{ opacity: 0, y: 20, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-2xl bg-white/95 backdrop-blur-xl rounded-[32px] border border-[#EBE4DA] shadow-[0_28px_70px_rgba(30,42,94,0.12)] p-7 sm:p-10 text-center space-y-6"
+        >
+          <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
+            <motion.span
+              animate={{ scale: [1, 1.2, 1], opacity: [0.4, 0.12, 0.4] }}
+              transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+              className={`absolute inset-0 rounded-full ${isSuspended ? 'bg-[#C9423B]/25' : 'bg-[#F2B33D]/30'}`}
+            />
+            <div
+              className={`relative w-20 h-20 rounded-3xl flex items-center justify-center text-white shadow-lg ${
+                isSuspended
+                  ? 'bg-gradient-to-br from-[#C9423B] to-[#9E2A24]'
+                  : 'bg-gradient-to-br from-[#F47721] to-[#E2682B]'
+              }`}
+            >
+              {isSuspended ? <ShieldAlert className="w-10 h-10" /> : <Clock className="w-10 h-10" />}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold border ${
+                isSuspended
+                  ? 'bg-[#FDF0EF] text-[#C9423B] border-[#F2C7C4]'
+                  : 'bg-[#FEF6DF] text-[#9A6B0A] border-[#F6DF9D]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {isSuspended ? 'Account Suspended by Super Admin' : 'Awaiting Super Admin Verification'}
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-[#1E2A5E]">
+              {isSuspended
+                ? `${bizName} is currently suspended`
+                : `${bizName} is under verification review`}
+            </h1>
+            <p className="text-sm text-[#5B6280] max-w-lg mx-auto leading-relaxed">
+              {isSuspended
+                ? 'Your vendor dashboard and public listing have been temporarily suspended by the BizPot Super Admin. Please contact support@bizpot.in for assistance.'
+                : 'Thank you for registering on BizPot! For marketplace trust and quality, every new vendor must be verified by a Super Admin before accessing the Vendor Dashboard.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left bg-[#FFFBF6] border border-[#EBE4DA] rounded-2xl p-4">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-[#3E9B6B] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-bold text-[#1E2A5E]">1. Registered</p>
+                <p className="text-[11px] text-[#5B6280]">{bizName} · {bizCity}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              {isSuspended ? (
+                <ShieldAlert className="w-4 h-4 text-[#C9423B] shrink-0 mt-0.5" />
+              ) : (
+                <Clock className="w-4 h-4 text-[#E2682B] shrink-0 mt-0.5" />
+              )}
+              <div>
+                <p className="text-xs font-bold text-[#1E2A5E]">2. Admin Review</p>
+                <p className="text-[11px] text-[#5B6280]">{bizCategory} · {isSuspended ? 'Suspended' : 'Pending'}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 opacity-60">
+              <ShieldCheck className="w-4 h-4 text-[#1E2A5E] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-bold text-[#1E2A5E]">3. Dashboard Live</p>
+                <p className="text-[11px] text-[#5B6280]">Unlocks after verification</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            {!isSuspended && (
+              <Button
+                variant="primary"
+                onClick={async () => {
+                  await refreshBootstrap();
+                  addToast('Status refreshed', 'Checked latest Super Admin verification status.', 'info');
+                }}
+              >
+                <RefreshCw className="w-4 h-4" /> Check Verification Status
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => navigate('/')}>
+              Explore Public Website
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={async () => {
+                await authLogout();
+                navigate('/signin');
+              }}
+            >
+              Sign Out
+            </Button>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
 
   return (
     <DashboardLayout
@@ -393,7 +706,7 @@ export function VendorDashboard() {
               <ChartCard title="Profile Views & Customer Inquiries" subtitle="Last 7 days performance">
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={VENDOR_ANALYTICS_SERIES}>
+                    <AreaChart data={vendorSeries}>
                       <defs>
                         <linearGradient id="bpOrangeFill" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="#E2682B" stopOpacity={0.3} />
@@ -474,60 +787,347 @@ export function VendorDashboard() {
               ]}
             />
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
+                const mergedSocials = {
+                  ...profileDraft.socials,
+                  phone2: profileDraft.phone2,
+                  landmark: profileDraft.landmark,
+                  state: profileDraft.state,
+                  country: profileDraft.country,
+                  pincode: profileDraft.pincode,
+                };
                 setListings((prev) =>
                   prev.map((l) =>
                     l.id === myListing.id
-                      ? { ...l, ...profileDraft }
+                      ? { ...l, ...profileDraft, socials: mergedSocials }
                       : l
                   )
                 );
-                addToast('Business profile saved!', 'Live listing updated immediately.', 'success');
+                await apiPatch(`/directory/listings/${myListing.id}/`, {
+                  name: profileDraft.name,
+                  tagline: profileDraft.tagline,
+                  categoryId: profileDraft.categoryId,
+                  establishedYear: Number(profileDraft.establishedYear) || 2024,
+                  priceTier: profileDraft.priceTier,
+                  isOpenNow: profileDraft.isOpenNow,
+                  about: profileDraft.about,
+                  logoUrl: profileDraft.logoUrl,
+                  coverImage: profileDraft.coverImage,
+                  videoUrl: profileDraft.videoUrl,
+                  brochureTitle: profileDraft.brochureTitle,
+                  phone: profileDraft.phone,
+                  whatsapp: profileDraft.whatsapp,
+                  email: profileDraft.email,
+                  website: profileDraft.website,
+                  city: profileDraft.city,
+                  area: profileDraft.area,
+                  address: profileDraft.address,
+                  socials: mergedSocials,
+                  workingHours: profileDraft.workingHours,
+                  amenities: profileDraft.amenities,
+                }).catch(() => {});
+                addToast('Business profile saved!', 'All storefront details, logo, banner & timings updated in database.', 'success');
               }}
               className="space-y-4"
             >
               {profileSubTab === 'basic' && (
                 <>
-                  <Input label="Business Name" value={profileDraft.name} onChange={(e) => setProfileDraft({ ...profileDraft, name: e.target.value })} required />
+                  <div className="grid sm:grid-cols-2 gap-3.5">
+                    <Input label="Business Name" value={profileDraft.name} onChange={(e) => setProfileDraft({ ...profileDraft, name: e.target.value })} required />
+                    <Select
+                      label="Category"
+                      value={profileDraft.categoryId}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, categoryId: e.target.value })}
+                      options={categories.map((c) => ({ label: c.name, value: c.id }))}
+                    />
+                  </div>
                   <Input label="Tagline" value={profileDraft.tagline} onChange={(e) => setProfileDraft({ ...profileDraft, tagline: e.target.value })} required />
+                  <div className="grid grid-cols-3 gap-3">
+                    <Input
+                      label="Established Year"
+                      type="number"
+                      value={profileDraft.establishedYear}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, establishedYear: Number(e.target.value) })}
+                    />
+                    <Select
+                      label="Price Tier"
+                      value={profileDraft.priceTier}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, priceTier: e.target.value as '₹' | '₹₹' | '₹₹₹' })}
+                      options={[
+                        { label: '₹ (Budget)', value: '₹' },
+                        { label: '₹₹ (Moderate)', value: '₹₹' },
+                        { label: '₹₹₹ (Premium)', value: '₹₹₹' },
+                      ]}
+                    />
+                    <div className="flex items-end pb-2">
+                      <Toggle
+                        label="Open Now"
+                        checked={profileDraft.isOpenNow}
+                        onChange={(v) => setProfileDraft({ ...profileDraft, isOpenNow: v })}
+                      />
+                    </div>
+                  </div>
                   <Textarea label="About Business" value={profileDraft.about} onChange={(e) => setProfileDraft({ ...profileDraft, about: e.target.value })} />
+                  <Input
+                    label="Video Walkthrough URL (YouTube / MP4)"
+                    value={profileDraft.videoUrl}
+                    onChange={(e) => setProfileDraft({ ...profileDraft, videoUrl: e.target.value })}
+                    placeholder="https://youtube.com/watch?v=..."
+                  />
+                  <div className="grid sm:grid-cols-2 gap-3.5">
+                    <label className="block rounded-2xl border border-dashed border-[#D8CBB8] hover:border-[#E2682B] p-3.5 cursor-pointer bg-[#FFFBF6]">
+                      <span className="block text-xs font-semibold text-[#1E2A5E] mb-1.5">Company Logo</span>
+                      <div className="flex items-center gap-3">
+                        {profileDraft.logoUrl ? (
+                          <img src={profileDraft.logoUrl} alt="Logo" className="w-12 h-12 rounded-xl object-cover border border-[#EBE4DA]" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-xl bg-[#FFF3E6] text-[#E2682B] flex items-center justify-center">
+                            <Upload className="w-5 h-5" />
+                          </div>
+                        )}
+                        <span className="text-xs font-semibold text-[#5B6280]">
+                          {uploadingProfileMedia === 'logo' ? 'Uploading...' : 'Upload / Change Logo'}
+                        </span>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setUploadingProfileMedia('logo');
+                          try {
+                            const fd = new FormData();
+                            fd.append('file', file);
+                            fd.append('title', `${profileDraft.name} Logo`);
+                            const res = await apiPost<{ url?: string }>('/media/', fd);
+                            if (res?.url) setProfileDraft((d) => ({ ...d, logoUrl: res.url! }));
+                          } finally {
+                            setUploadingProfileMedia(null);
+                          }
+                        }}
+                      />
+                    </label>
+                    <label className="block rounded-2xl border border-dashed border-[#D8CBB8] hover:border-[#E2682B] p-3.5 cursor-pointer bg-[#FFFBF6]">
+                      <span className="block text-xs font-semibold text-[#1E2A5E] mb-1.5">Company Banner / Cover</span>
+                      <div className="flex items-center gap-3">
+                        {profileDraft.coverImage ? (
+                          <img src={profileDraft.coverImage} alt="Banner" className="w-16 h-12 rounded-xl object-cover border border-[#EBE4DA]" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-xl bg-[#EEF0FB] text-[#1E2A5E] flex items-center justify-center">
+                            <ImageIcon className="w-5 h-5" />
+                          </div>
+                        )}
+                        <span className="text-xs font-semibold text-[#5B6280]">
+                          {uploadingProfileMedia === 'banner' ? 'Uploading...' : 'Upload / Change Banner'}
+                        </span>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setUploadingProfileMedia('banner');
+                          try {
+                            const fd = new FormData();
+                            fd.append('file', file);
+                            fd.append('title', `${profileDraft.name} Banner`);
+                            const res = await apiPost<{ url?: string }>('/media/', fd);
+                            if (res?.url) setProfileDraft((d) => ({ ...d, coverImage: res.url! }));
+                          } finally {
+                            setUploadingProfileMedia(null);
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
                 </>
               )}
               {profileSubTab === 'contact' && (
                 <>
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    <Input label="Phone" value={profileDraft.phone} onChange={(e) => setProfileDraft({ ...profileDraft, phone: e.target.value })} />
-                    <Input label="Email" value={profileDraft.email} onChange={(e) => setProfileDraft({ ...profileDraft, email: e.target.value })} />
+                  <div className="grid sm:grid-cols-3 gap-4">
+                    <Input label="Phone Number 1" value={profileDraft.phone} onChange={(e) => setProfileDraft({ ...profileDraft, phone: e.target.value })} />
+                    <Input label="Phone Number 2 (Optional)" value={profileDraft.phone2} onChange={(e) => setProfileDraft({ ...profileDraft, phone2: e.target.value })} placeholder="Alternate phone" />
+                    <Input label="WhatsApp Number" value={profileDraft.whatsapp} onChange={(e) => setProfileDraft({ ...profileDraft, whatsapp: e.target.value })} />
                   </div>
-                  <Input label="Website" value={profileDraft.website} onChange={(e) => setProfileDraft({ ...profileDraft, website: e.target.value })} />
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <Input label="Email" value={profileDraft.email} onChange={(e) => setProfileDraft({ ...profileDraft, email: e.target.value })} />
+                    <Input label="Website" value={profileDraft.website} onChange={(e) => setProfileDraft({ ...profileDraft, website: e.target.value })} placeholder="https://..." />
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <Input label="Area / Neighborhood" value={profileDraft.area} onChange={(e) => setProfileDraft({ ...profileDraft, area: e.target.value })} />
+                    <Input label="Landmark" value={profileDraft.landmark} onChange={(e) => setProfileDraft({ ...profileDraft, landmark: e.target.value })} placeholder="Nearby landmark" />
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <Input label="Country" value={profileDraft.country} onChange={(e) => setProfileDraft({ ...profileDraft, country: e.target.value })} />
+                    <Input label="State" value={profileDraft.state} onChange={(e) => setProfileDraft({ ...profileDraft, state: e.target.value })} />
+                    <Input label="City" value={profileDraft.city} onChange={(e) => setProfileDraft({ ...profileDraft, city: e.target.value })} />
+                    <Input label="Pincode" value={profileDraft.pincode} onChange={(e) => setProfileDraft({ ...profileDraft, pincode: e.target.value })} placeholder="380009" />
+                  </div>
                   <Textarea label="Full Street Address" value={profileDraft.address} onChange={(e) => setProfileDraft({ ...profileDraft, address: e.target.value })} />
+                  <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-[#EBE4DA]">
+                    <Input
+                      label="Instagram URL"
+                      value={profileDraft.socials.instagram || ''}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, socials: { ...profileDraft.socials, instagram: e.target.value } })}
+                      placeholder="https://instagram.com/..."
+                    />
+                    <Input
+                      label="Facebook URL"
+                      value={profileDraft.socials.facebook || ''}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, socials: { ...profileDraft.socials, facebook: e.target.value } })}
+                      placeholder="https://facebook.com/..."
+                    />
+                    <Input
+                      label="LinkedIn URL"
+                      value={profileDraft.socials.linkedin || ''}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, socials: { ...profileDraft.socials, linkedin: e.target.value } })}
+                      placeholder="https://linkedin.com/company/..."
+                    />
+                    <Input
+                      label="YouTube URL"
+                      value={profileDraft.socials.youtube || ''}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, socials: { ...profileDraft.socials, youtube: e.target.value } })}
+                      placeholder="https://youtube.com/@..."
+                    />
+                  </div>
                 </>
               )}
               {profileSubTab === 'hours' && (
-                <div className="space-y-2.5">
-                  {myListing.workingHours.map((wh) => (
-                    <div key={wh.day} className="flex items-center justify-between p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs">
-                      <span className="font-bold text-[#1E2A5E] w-28">{wh.day}</span>
-                      <span className={wh.closed ? 'font-bold text-[#C9423B]' : 'text-[#5B6280]'}>
-                        {wh.closed ? 'Closed' : `${wh.open} – ${wh.close}`}
-                      </span>
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-[#5B6280]">Configure opening and closing hours for every day of the week.</p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const mon = profileDraft.workingHours[0] || DEFAULT_HOURS[0];
+                        setProfileDraft((d) => ({
+                          ...d,
+                          workingHours: d.workingHours.map((w, idx) =>
+                            idx <= 4 ? { ...w, open: mon.open, close: mon.close, closed: mon.closed } : w
+                          ),
+                        }));
+                        addToast('Copied Monday hours to Mon–Fri', undefined, 'info');
+                      }}
+                    >
+                      Copy Monday to Weekdays
+                    </Button>
+                  </div>
+                  {profileDraft.workingHours.map((wh, idx) => (
+                    <div key={wh.day} className="grid grid-cols-12 items-center gap-2 p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs">
+                      <span className="col-span-3 font-bold text-[#1E2A5E]">{wh.day}</span>
+                      <div className="col-span-3">
+                        <Toggle
+                          label={wh.closed ? 'Closed' : 'Open'}
+                          checked={!wh.closed}
+                          onChange={(openNow) =>
+                            setProfileDraft((d) => ({
+                              ...d,
+                              workingHours: d.workingHours.map((x, i) => (i === idx ? { ...x, closed: !openNow } : x)),
+                            }))
+                          }
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        disabled={wh.closed}
+                        value={wh.open}
+                        onChange={(e) =>
+                          setProfileDraft((d) => ({
+                            ...d,
+                            workingHours: d.workingHours.map((x, i) => (i === idx ? { ...x, open: e.target.value } : x)),
+                          }))
+                        }
+                        aria-label={`${wh.day} open time`}
+                        className="col-span-3 px-2.5 py-1.5 rounded-lg bg-white border border-[#EBE4DA] text-xs disabled:opacity-45"
+                      />
+                      <input
+                        type="text"
+                        disabled={wh.closed}
+                        value={wh.close}
+                        onChange={(e) =>
+                          setProfileDraft((d) => ({
+                            ...d,
+                            workingHours: d.workingHours.map((x, i) => (i === idx ? { ...x, close: e.target.value } : x)),
+                          }))
+                        }
+                        aria-label={`${wh.day} close time`}
+                        className="col-span-3 px-2.5 py-1.5 rounded-lg bg-white border border-[#EBE4DA] text-xs disabled:opacity-45"
+                      />
                     </div>
                   ))}
                 </div>
               )}
               {profileSubTab === 'seo' && (
-                <>
+                <div className="space-y-4">
                   <Input label="SEO Meta Title" value={profileDraft.seoTitle} onChange={(e) => setProfileDraft({ ...profileDraft, seoTitle: e.target.value })} />
-                  <div>
-                    <p className="text-xs font-bold text-[#1E2A5E] mb-2">Active Amenities</p>
-                    <div className="flex flex-wrap gap-2">
-                      {myListing.amenities.map((a) => (
-                        <Badge key={a} variant="orange">{a}</Badge>
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold text-[#1E2A5E]">Amenities &amp; Highlights</p>
+                    <div className="flex gap-2">
+                      <input
+                        value={newAmenity}
+                        onChange={(e) => setNewAmenity(e.target.value)}
+                        placeholder="Add amenity (e.g. Free Wi-Fi, Parking, UPI)"
+                        className="flex-1 px-3.5 py-2 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs outline-none focus:border-[#E2682B]"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          const val = newAmenity.trim();
+                          if (!val || profileDraft.amenities.includes(val)) return;
+                          setProfileDraft((d) => ({ ...d, amenities: [...d.amenities, val] }));
+                          setNewAmenity('');
+                        }}
+                      >
+                        Add
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {['Free Wi-Fi', 'Parking', 'UPI Accepted', 'AC Seating', 'Home Delivery'].map((preset) => (
+                        !profileDraft.amenities.includes(preset) && (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setProfileDraft((d) => ({ ...d, amenities: [...d.amenities, preset] }))}
+                            className="px-2.5 py-1 rounded-lg bg-white border border-dashed border-[#D8CBB8] text-[11px] text-[#5B6280] hover:border-[#E2682B] cursor-pointer"
+                          >
+                            + {preset}
+                          </button>
+                        )
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {profileDraft.amenities.map((a) => (
+                        <span key={a} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF3E6] text-[#E2682B] text-xs font-semibold">
+                          {a}
+                          <button
+                            type="button"
+                            onClick={() => setProfileDraft((d) => ({ ...d, amenities: d.amenities.filter((x) => x !== a) }))}
+                            className="hover:text-[#C9423B] cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
                       ))}
                     </div>
                   </div>
-                </>
+                  <div className="pt-3 border-t border-[#EBE4DA] space-y-2.5">
+                    <Input
+                      label="Brochure Title / File URL"
+                      value={profileDraft.brochureTitle}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, brochureTitle: e.target.value })}
+                      placeholder="Business Brochure PDF or /media/..."
+                    />
+                  </div>
+                </div>
               )}
               <Button type="submit" variant="primary">Save Profile Changes</Button>
             </form>
@@ -580,7 +1180,10 @@ export function VendorDashboard() {
                       variant="primary"
                       size="sm"
                       disabled={check.isReached}
-                      onClick={() => setAddModal(cfg.kind)}
+                      onClick={() => {
+                        setEditingItemId(null);
+                        setAddModal(cfg.kind);
+                      }}
                     >
                       <Plus className="w-4 h-4" /> Add {cfg.kind}
                     </Button>
@@ -599,11 +1202,19 @@ export function VendorDashboard() {
                           <p className="text-xs text-[#5B6280] mt-1">{s.duration} · {formatINR(s.price)}</p>
                           <p className="text-xs text-[#5B6280] mt-2 line-clamp-2">{s.description}</p>
                         </div>
-                        <div className="pt-3 border-t border-[#EBE4DA] flex justify-end">
+                        <div className="pt-3 border-t border-[#EBE4DA] flex justify-end gap-3">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal('service', s)}
+                            className="text-xs font-semibold text-[#1E2A5E] hover:text-[#E2682B] cursor-pointer"
+                          >
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
                               setServices((prev) => prev.filter((x) => x.id !== s.id));
+                              apiDelete(`/directory/services/${s.id}/`).catch(() => {});
                               addToast('Service removed', undefined, 'info');
                             }}
                             className="text-xs font-semibold text-[#C9423B] hover:underline cursor-pointer"
@@ -626,13 +1237,26 @@ export function VendorDashboard() {
                         </div>
                         <div className="px-4 pb-4 flex justify-between items-center text-xs">
                           <Badge variant={p.inStock ? 'success' : 'danger'}>{p.inStock ? 'In Stock' : 'Out of Stock'}</Badge>
-                          <button
-                            type="button"
-                            onClick={() => setProducts((prev) => prev.filter((x) => x.id !== p.id))}
-                            className="text-[#C9423B] font-semibold cursor-pointer"
-                          >
-                            Remove
-                          </button>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal('product', p)}
+                              className="text-[#1E2A5E] hover:text-[#E2682B] font-semibold cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProducts((prev) => prev.filter((x) => x.id !== p.id));
+                                apiDelete(`/directory/products/${p.id}/`).catch(() => {});
+                                addToast('Product removed', undefined, 'info');
+                              }}
+                              className="text-[#C9423B] font-semibold cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -652,9 +1276,26 @@ export function VendorDashboard() {
                           <button type="button" onClick={() => setTab('applications')} className="font-semibold text-[#1E2A5E] hover:text-[#E2682B] cursor-pointer">
                             View applicants &rarr;
                           </button>
-                          <button type="button" onClick={() => setJobs((prev) => prev.filter((x) => x.id !== j.id))} className="text-[#C9423B] cursor-pointer">
-                            Delete
-                          </button>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal('job', j)}
+                              className="font-semibold text-[#1E2A5E] hover:text-[#E2682B] cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setJobs((prev) => prev.filter((x) => x.id !== j.id));
+                                apiDelete(`/directory/jobs/${j.id}/`).catch(() => {});
+                                addToast('Job removed', undefined, 'info');
+                              }}
+                              className="font-semibold text-[#C9423B] cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -670,9 +1311,24 @@ export function VendorDashboard() {
                             <p className="text-xs text-[#5B6280] mt-1">{ev.interestedCount} neighbors interested</p>
                           </div>
                         </div>
-                        <div className="px-4 pb-4 flex justify-end">
-                          <button type="button" onClick={() => setEvents((prev) => prev.filter((x) => x.id !== ev.id))} className="text-xs text-[#C9423B] font-semibold cursor-pointer">
-                            Remove
+                        <div className="px-4 pb-4 flex justify-end gap-3">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal('event', ev)}
+                            className="text-xs text-[#1E2A5E] hover:text-[#E2682B] font-semibold cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEvents((prev) => prev.filter((x) => x.id !== ev.id));
+                              apiDelete(`/directory/events/${ev.id}/`).catch(() => {});
+                              addToast('Event removed', undefined, 'info');
+                            }}
+                            className="text-xs text-[#C9423B] font-semibold cursor-pointer"
+                          >
+                            Delete
                           </button>
                         </div>
                       </div>
@@ -680,11 +1336,36 @@ export function VendorDashboard() {
 
                   {activeTab === 'offers' &&
                     myOffers.map((o) => (
-                      <div key={o.id} className="bp-card rounded-[22px] p-5 space-y-2">
-                        <Badge variant="orange">{o.badge}</Badge>
-                        <h3 className="text-sm font-display font-bold text-[#1E2A5E]">{o.title}</h3>
-                        <p className="text-xs text-[#5B6280]">{o.subtitle}</p>
-                        <p className="text-xs font-mono-num font-bold text-[#1E2A5E]">Code: {o.code} · Till {o.validUntil}</p>
+                      <div key={o.id} className="bp-card rounded-[22px] overflow-hidden flex flex-col justify-between">
+                        <div>
+                          {o.image && <SafeImage src={o.image} alt={o.title} className="w-full h-32 object-cover" />}
+                          <div className="p-5 space-y-2">
+                            <Badge variant="orange">{o.badge}</Badge>
+                            <h3 className="text-sm font-display font-bold text-[#1E2A5E]">{o.title}</h3>
+                            <p className="text-xs text-[#5B6280]">{o.subtitle}</p>
+                            <p className="text-xs font-mono-num font-bold text-[#1E2A5E]">Code: {o.code} · Till {o.validUntil}</p>
+                          </div>
+                        </div>
+                        <div className="px-5 pb-4 pt-3 border-t border-[#EBE4DA] flex justify-end gap-3 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal('offer', o)}
+                            className="font-semibold text-[#1E2A5E] hover:text-[#E2682B] cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOffers((prev) => prev.filter((x) => x.id !== o.id));
+                              apiDelete(`/directory/offers/${o.id}/`).catch(() => {});
+                              addToast('Offer removed', undefined, 'info');
+                            }}
+                            className="font-semibold text-[#C9423B] cursor-pointer"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </div>
                     ))}
                 </div>
@@ -703,9 +1384,9 @@ export function VendorDashboard() {
                 Customer Inquiries ({myInquiries.length})
               </h2>
               <p className="text-xs text-[#5B6280]">
-                {hasActivePlan
+                {canSeeInquiries
                   ? 'Full lead contact details unlocked on your active plan.'
-                  : `You have received ${myInquiries.length} inquiries. Upgrade to reveal customer names, phone numbers, and messages.`}
+                  : `You have received ${myInquiries.length} inquiries. Upgrade to a plan with Inquiry Details to view customer names, phone numbers, and messages.`}
               </p>
             </div>
             <Tabs
@@ -719,11 +1400,11 @@ export function VendorDashboard() {
           </div>
 
           <LockBlurOverlay
-            locked={!hasActivePlan}
-            title={`You have received ${myInquiries.length} customer inquiries`}
-            description="Customer phone numbers, emails, and full messages are locked on the Free tier. Upgrade to Gold or Platinum to contact customers directly."
-            ctaLabel="Upgrade to View Inquiry Details"
-            onCta={() => setTab('subscription')}
+            locked={!canSeeInquiries}
+            title={`You have ${myInquiries.length} customer ${myInquiries.length === 1 ? 'inquiry' : 'inquiries'} waiting!`}
+            description="Purchase a plan to view full customer contact details, phone numbers, emails, and reply directly."
+            ctaLabel="Purchase Plan to View Inquiries"
+            onCta={() => setTab('plans')}
           >
             <div className="space-y-3.5">
               {myInquiries
@@ -786,9 +1467,9 @@ export function VendorDashboard() {
                 Job Applications ({myApps.length})
               </h2>
               <p className="text-xs text-[#5B6280]">
-                {hasActivePlan
+                {canSeeJobApps
                   ? 'Review resumes and update hiring stages for your open roles.'
-                  : `You have ${myApps.length} job applications waiting. Upgrade to download resumes and contact candidates.`}
+                  : `You have ${myApps.length} job applications waiting. Upgrade to a plan with Job Application Details to download resumes.`}
               </p>
             </div>
             <Tabs
@@ -802,20 +1483,28 @@ export function VendorDashboard() {
           </div>
 
           <LockBlurOverlay
-            locked={!hasActivePlan}
-            title={`${myApps.length} new job applications received`}
-            description="Candidate resumes, phone numbers, and cover notes are locked without an active subscription."
-            ctaLabel="Upgrade to Unlock Applicants"
-            onCta={() => setTab('subscription')}
+            locked={!canSeeJobApps}
+            title={`You have ${myApps.length} job ${myApps.length === 1 ? 'application' : 'applications'} waiting!`}
+            description="Purchase a plan to view candidate details, download resumes, and update hiring stages."
+            ctaLabel="Purchase Plan to View Applications"
+            onCta={() => setTab('plans')}
           >
             <div className="space-y-3.5">
               {myApps
                 .filter((a) => a.bucket === appBucket)
-                .map((app) => (
-                  <div key={app.id} className="bp-card rounded-[22px] p-5 space-y-3">
+                .map((app) => {
+                  const stages = ['Submitted', 'Under Review', 'Shortlisted', 'Interview Scheduled', 'Hired'];
+                  const currentIdx = stages.indexOf(app.status);
+                  return (
+                  <div key={app.id} className="bp-card rounded-[22px] p-5 space-y-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <h3 className="text-base font-display font-bold text-[#1E2A5E]">{app.applicantName}</h3>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-base font-display font-bold text-[#1E2A5E]">{app.applicantName}</h3>
+                          <Badge variant={app.status === 'Hired' ? 'success' : app.status === 'Rejected' ? 'danger' : 'orange'}>
+                            {app.status}
+                          </Badge>
+                        </div>
                         <p className="text-xs font-semibold text-[#E2682B]">Applied for: {app.jobTitle}</p>
                         <p className="text-xs text-[#5B6280] mt-1 font-mono-num">
                           {app.applicantPhone} · {app.applicantEmail} · {app.appliedDate}
@@ -825,10 +1514,11 @@ export function VendorDashboard() {
                         <select
                           aria-label={`Stage for ${app.applicantName}`}
                           value={app.status}
-                          onChange={(e) => {
+                          onChange={async (e) => {
                             const status = e.target.value as typeof app.status;
                             setJobApplications((prev) => prev.map((x) => (x.id === app.id ? { ...x, status } : x)));
-                            addToast(`Updated stage to ${status}`, undefined, 'success');
+                            await apiPatch(`/directory/job-applications/${app.id}/`, { status }).catch(() => {});
+                            addToast(`Candidate moved to ${status}`, `${app.applicantName} has been notified.`, 'success');
                           }}
                           className="px-3 py-2 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs font-semibold text-[#1E2A5E]"
                         >
@@ -845,11 +1535,30 @@ export function VendorDashboard() {
                         </Button>
                       </div>
                     </div>
+
+                    {/* Visual Hiring Pipeline Stepper */}
+                    {app.status !== 'Rejected' && (
+                      <div className="grid grid-cols-5 gap-1.5 pt-1">
+                        {stages.map((st, idx) => {
+                          const done = currentIdx >= idx;
+                          return (
+                            <div key={st} className="space-y-1">
+                              <div className={`h-1.5 rounded-full transition-colors ${done ? 'bg-[#3E9B6B]' : 'bg-[#EBE4DA]'}`} />
+                              <p className={`text-[10px] font-semibold truncate ${done ? 'text-[#1E2A5E]' : 'text-[#8E94AC]'}`}>
+                                {st}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     <p className="text-xs text-[#5B6280] bg-[#FFFBF6] p-3.5 rounded-xl border border-[#EBE4DA]">
-                      {app.coverNote}
+                      {app.coverNote || 'No cover note provided.'}
                     </p>
                   </div>
-                ))}
+                  );
+                })}
             </div>
           </LockBlurOverlay>
         </div>
@@ -862,11 +1571,11 @@ export function VendorDashboard() {
             Customer Reviews ({myReviews.length})
           </h2>
           <LockBlurOverlay
-            locked={!hasActivePlan}
-            title={`You have ${myReviews.length} customer reviews`}
-            description="Upgrade to Gold or Platinum to manage reviews and post verified owner replies."
-            ctaLabel="Upgrade to Manage Reviews"
-            onCta={() => setTab('subscription')}
+            locked={!canManageReviews}
+            title={`You have ${myReviews.length} customer ${myReviews.length === 1 ? 'review' : 'reviews'}!`}
+            description="Purchase a plan to manage customer reviews and post verified owner replies."
+            ctaLabel="Purchase Plan to Manage Reviews"
+            onCta={() => setTab('plans')}
           >
             <div className="space-y-4">
               {myReviews.slice(0, 8).map((rev) => (
@@ -913,26 +1622,90 @@ export function VendorDashboard() {
         </div>
       )}
 
-      {/* ================= GALLERY & BROCHURE ================= */}
+      {/* ================= GALLERY & BROCHURE (100% DYNAMIC) ================= */}
       {activeTab === 'gallery' && (
         <div className="space-y-6">
           <div className="bp-card rounded-[24px] p-6 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-display font-bold text-[#1E2A5E]">Photo Gallery</h2>
                 <p className="text-xs text-[#5B6280]">
-                  {myListing.gallery.length} / {limits.galleryImages} gallery slots used
+                  {myListing.gallery.length} / {limits.galleryImages} gallery slots used on your current plan
                 </p>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => addToast('Gallery image uploaded', undefined, 'success')}>
-                <Upload className="w-4 h-4 text-[#E2682B]" /> Upload Photo
-              </Button>
+              <label
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                  myListing.gallery.length >= limits.galleryImages
+                    ? 'bg-[#F5F5F5] text-[#8E94AC] border-[#EBE4DA] cursor-not-allowed'
+                    : 'bg-white border-[#EBE4DA] hover:border-[#E2682B] text-[#1E2A5E] cursor-pointer'
+                }`}
+              >
+                <Upload className="w-4 h-4 text-[#E2682B]" />
+                <span>{uploadingProfileMedia === 'gallery' ? 'Uploading...' : 'Upload Photos'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={myListing.gallery.length >= limits.galleryImages || uploadingProfileMedia === 'gallery'}
+                  className="hidden"
+                  onChange={async (e) => {
+                    const files = Array.from(e.target.files || []);
+                    if (!files.length) return;
+                    const remaining = Math.max(0, limits.galleryImages - myListing.gallery.length);
+                    const batch = files.slice(0, remaining);
+                    setUploadingProfileMedia('gallery');
+                    try {
+                      const uploaded: string[] = [];
+                      for (const f of batch) {
+                        const fd = new FormData();
+                        fd.append('file', f);
+                        fd.append('title', `${myListing.name} Gallery`);
+                        const res = await apiPost<{ url?: string }>('/media/', fd);
+                        if (res?.url) uploaded.push(res.url);
+                      }
+                      const nextGallery = [...myListing.gallery, ...uploaded];
+                      setListings((prev) =>
+                        prev.map((l) => (l.id === myListing.id ? { ...l, gallery: nextGallery } : l))
+                      );
+                      await apiPatch(`/directory/listings/${myListing.id}/`, { gallery: nextGallery });
+                      addToast(`Added ${uploaded.length} gallery photo(s)`, 'Saved to database.', 'success');
+                    } catch (err: any) {
+                      addToast('Upload failed', err?.message || 'Error', 'error');
+                    } finally {
+                      setUploadingProfileMedia(null);
+                    }
+                  }}
+                />
+              </label>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {myListing.gallery.map((img, i) => (
-                <SafeImage key={i} src={img} alt="Gallery" className="w-full h-32 rounded-2xl object-cover" />
-              ))}
-            </div>
+            {myListing.gallery.length === 0 ? (
+              <div className="py-10 text-center text-xs text-[#5B6280] bg-[#FFFBF6] rounded-2xl border border-dashed border-[#EBE4DA]">
+                No gallery photos yet. Upload photos to showcase your business on the public website.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {myListing.gallery.map((img, i) => (
+                  <div key={i} className="relative group rounded-2xl overflow-hidden border border-[#EBE4DA]">
+                    <SafeImage src={img} alt={`Gallery ${i + 1}`} className="w-full h-32 object-cover" />
+                    <button
+                      type="button"
+                      aria-label="Remove photo"
+                      onClick={async () => {
+                        const nextGallery = myListing.gallery.filter((_, idx) => idx !== i);
+                        setListings((prev) =>
+                          prev.map((l) => (l.id === myListing.id ? { ...l, gallery: nextGallery } : l))
+                        );
+                        await apiPatch(`/directory/listings/${myListing.id}/`, { gallery: nextGallery }).catch(() => {});
+                        addToast('Photo removed from gallery', undefined, 'info');
+                      }}
+                      className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="bp-card rounded-[24px] p-6 flex flex-wrap items-center justify-between gap-4">
@@ -942,34 +1715,100 @@ export function VendorDashboard() {
               </span>
               <div>
                 <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Business Brochure PDF</h3>
-                <p className="text-xs text-[#5B6280]">{myListing.brochureTitle}</p>
+                <p className="text-xs text-[#5B6280]">{myListing.brochureTitle || 'No brochure uploaded yet'}</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => addToast('Brochure PDF updated', undefined, 'success')}>
-                Replace PDF
-              </Button>
+              <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#EBE4DA] hover:border-[#E2682B] text-xs font-bold text-[#1E2A5E] cursor-pointer">
+                <Upload className="w-3.5 h-3.5 text-[#E2682B]" />
+                <span>{uploadingProfileMedia === 'brochure' ? 'Uploading...' : 'Upload / Replace PDF'}</span>
+                <input
+                  type="file"
+                  accept=".pdf,.doc,.docx,application/pdf"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setUploadingProfileMedia('brochure');
+                    try {
+                      const fd = new FormData();
+                      fd.append('file', file);
+                      fd.append('title', file.name);
+                      await apiPost('/media/', fd);
+                      setListings((prev) =>
+                        prev.map((l) => (l.id === myListing.id ? { ...l, brochureTitle: file.name } : l))
+                      );
+                      await apiPatch(`/directory/listings/${myListing.id}/`, { brochureTitle: file.name });
+                      addToast('Brochure PDF updated!', file.name, 'success');
+                    } catch (err: any) {
+                      addToast('Upload failed', err?.message || 'Error', 'error');
+                    } finally {
+                      setUploadingProfileMedia(null);
+                    }
+                  }}
+                />
+              </label>
               <Button
                 variant="primary"
                 size="sm"
-                disabled={!hasActivePlan}
-                onClick={() => addToast('Brochure downloaded', myListing.brochureTitle, 'success')}
+                disabled={!canDownloadBrochure}
+                onClick={() => {
+                  const blob = new Blob(
+                    [`${myListing.name}\n${myListing.tagline}\n${myListing.address}\nPhone: ${myListing.phone}\nEmail: ${myListing.email}`],
+                    { type: 'text/plain;charset=utf-8' }
+                  );
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = myListing.brochureTitle || `${myListing.slug}-brochure.txt`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  addToast('Brochure downloaded', myListing.brochureTitle || myListing.name, 'success');
+                }}
               >
-                {hasActivePlan ? <Download className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-                {hasActivePlan ? 'Download Brochure' : 'Locked (No Plan)'}
+                {canDownloadBrochure ? <Download className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                {canDownloadBrochure ? 'Download Brochure' : 'Locked on Current Plan'}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setTab('brochure')}>
+                <BookOpen className="w-4 h-4 text-[#E2682B]" />
+                <span>Open Brochure Studio</span>
               </Button>
             </div>
           </div>
         </div>
       )}
 
+      {/* ================= BROCHURE STUDIO (PAID PLANS) ================= */}
+      {activeTab === 'brochure' && (
+        <BrochureStudio
+          vendorId={currentVendorId}
+          listing={myListing}
+          category={categories.find((c) => c.id === myListing?.categoryId)}
+          services={myServices}
+          products={myProducts}
+          offers={myOffers}
+          reviews={myReviews}
+          events={myEvents}
+          planTier={resolvePlanTier(activePlan?.slug || activePlan?.name, demoRole, hasActivePlan)}
+          onUpgrade={() => setTab('plans')}
+          onToast={(title, description, variant) => addToast(title, description, variant)}
+        />
+      )}
+
       {/* ================= ANALYTICS ================= */}
       {activeTab === 'analytics' && (
+        <LockBlurOverlay
+          locked={!canSeeAnalytics}
+          title="Analytics Locked on Current Plan"
+          description="Upgrade to a plan with Analytics Access to track storefront clicks, views, and lead conversions."
+          ctaLabel="View Plans"
+          onCta={() => setTab('plans')}
+        >
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <ChartCard title="Daily Storefront Clicks" subtitle="WhatsApp, phone, and website clicks">
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={VENDOR_ANALYTICS_SERIES}>
+                <BarChart data={vendorSeries}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#EBE4DA" />
                   <XAxis dataKey="day" tick={{ fontSize: 12, fill: '#5B6280' }} />
                   <YAxis tick={{ fontSize: 12, fill: '#5B6280' }} />
@@ -982,7 +1821,7 @@ export function VendorDashboard() {
           <ChartCard title="Views vs Inquiries Trend" subtitle="Weekly conversion momentum">
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={VENDOR_ANALYTICS_SERIES}>
+                <AreaChart data={vendorSeries}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#EBE4DA" />
                   <XAxis dataKey="day" tick={{ fontSize: 12, fill: '#5B6280' }} />
                   <YAxis tick={{ fontSize: 12, fill: '#5B6280' }} />
@@ -994,26 +1833,54 @@ export function VendorDashboard() {
             </div>
           </ChartCard>
         </div>
+        </LockBlurOverlay>
       )}
 
-      {/* ================= SUBSCRIPTION & BILLING ================= */}
-      {activeTab === 'subscription' && (
+      {/* ================= MY PLAN & BILLING ================= */}
+      {(activeTab === 'plans' || activeTab === 'subscription') && (
         <div className="space-y-7">
-          <div className="bp-card rounded-[24px] p-6 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold text-[#E2682B]">Renewal &amp; Status</p>
-              <h2 className="text-xl font-display font-extrabold text-[#1E2A5E] mt-0.5">
-                {activePlan ? `${activePlan.name} Plan Active` : 'No Active Subscription'}
-              </h2>
-              <p className="text-xs text-[#5B6280] mt-1">
-                {hasActivePlan
-                  ? 'Valid till Mar 15, 2027 (103 days remaining) · Auto-renewal reminder enabled'
-                  : 'Choose a plan below to instantly unlock leads, resumes, and brochure downloads.'}
-              </p>
+          <div className="bp-card rounded-[24px] p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold text-[#E2682B]">Current Subscription &amp; Plan Quotas</p>
+                <h2 className="text-xl font-display font-extrabold text-[#1E2A5E] mt-0.5">
+                  {activePlan ? `${activePlan.name} Plan Active` : 'Free Starter Tier (No Active Plan)'}
+                </h2>
+                <p className="text-xs text-[#5B6280] mt-1">
+                  {activePlan
+                    ? `${myVendor?.planValidUntil ? `Valid till ${myVendor.planValidUntil} (${myVendor.daysLeft} days left)` : 'Active subscription'} · All quotas & features below are enforced live.`
+                    : 'Choose a plan below to expand your posting limits and unlock customer leads, resumes, and analytics.'}
+                </p>
+              </div>
+              <Badge variant={activePlan ? 'success' : 'warning'}>
+                {activePlan ? 'Active Plan' : 'Free Tier'}
+              </Badge>
             </div>
-            <Badge variant={hasActivePlan ? 'success' : 'warning'}>
-              {hasActivePlan ? 'Unlocked' : 'Upgrade Needed'}
-            </Badge>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-[#EBE4DA]">
+              {usageMeters.map((m) => (
+                <div key={m.label} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA]">
+                  <div className="flex justify-between text-xs font-bold text-[#1E2A5E] tabular-nums">
+                    <span>{m.label}</span>
+                    <span>{m.used} / {m.limit}</span>
+                  </div>
+                  <div className="mt-2 h-1.5 rounded-full bg-[#EBE4DA] overflow-hidden">
+                    <div
+                      style={{ width: `${m.percent}%` }}
+                      className={`h-full rounded-full ${m.isReached ? 'bg-[#C9423B]' : 'bg-[#E2682B]'}`}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Badge variant={canSeeInquiries ? 'success' : 'neutral'}>Inquiry Details: {canSeeInquiries ? 'Unlocked' : 'Locked'}</Badge>
+              <Badge variant={canSeeJobApps ? 'success' : 'neutral'}>Job Resumes: {canSeeJobApps ? 'Unlocked' : 'Locked'}</Badge>
+              <Badge variant={canManageReviews ? 'success' : 'neutral'}>Review Replies: {canManageReviews ? 'Unlocked' : 'Locked'}</Badge>
+              <Badge variant={canDownloadBrochure ? 'success' : 'neutral'}>Brochure: {canDownloadBrochure ? 'Unlocked' : 'Locked'}</Badge>
+              <Badge variant={canSeeAnalytics ? 'success' : 'neutral'}>Analytics: {canSeeAnalytics ? 'Unlocked' : 'Locked'}</Badge>
+            </div>
           </div>
 
           {/* Plan Selection Cards */}
@@ -1043,7 +1910,9 @@ export function VendorDashboard() {
                     <ul className="mt-4 space-y-1.5 text-xs text-[#1B2140]">
                       <li>• {plan.limits.products} products &amp; {plan.limits.services} services</li>
                       <li>• {plan.limits.jobs} jobs &amp; {plan.limits.events} events</li>
-                      <li>• Full customer inquiry &amp; resume access</li>
+                      <li>• Inquiry details: <strong>{plan.features.inquiryDetails ? 'Unlocked' : 'Locked'}</strong></li>
+                      <li>• Job resumes: <strong>{plan.features.jobApplicationDetails ? 'Unlocked' : 'Locked'}</strong></li>
+                      <li>• Analytics &amp; Reviews: <strong>{plan.features.analyticsAccess ? 'Yes' : 'No'}</strong></li>
                     </ul>
                   </div>
                   <Button
@@ -1094,15 +1963,37 @@ export function VendorDashboard() {
       {/* ================= NOTIFICATIONS & SETTINGS ================= */}
       {activeTab === 'notifications' && (
         <div className="space-y-3 max-w-3xl">
-          {vendorNotifs.map((n) => (
-            <div key={n.id} onClick={() => markNotificationRead(n.id)} className="bp-card rounded-2xl p-4 cursor-pointer">
-              <div className="flex justify-between">
-                <p className="text-sm font-display font-bold text-[#1E2A5E]">{n.title}</p>
-                <span className="text-xs text-[#5B6280]">{n.time}</span>
-              </div>
-              <p className="text-xs text-[#5B6280] mt-1">{n.message}</p>
-            </div>
-          ))}
+          {vendorNotifs.length === 0 ? (
+            <EmptyState title="No notifications yet" description="Company alerts, reviews, and plan updates will appear here." />
+          ) : (
+            vendorNotifs.map((n) => {
+              const display = formatVendorNotification(n, hasActivePlan);
+              return (
+                <div key={n.id} onClick={() => markNotificationRead(n.id)} className="bp-card rounded-2xl p-4 cursor-pointer">
+                  <div className="flex justify-between items-center gap-2">
+                    <p className="text-sm font-display font-bold text-[#1E2A5E] inline-flex items-center gap-2">
+                      {display.locked && <Lock className="w-4 h-4 text-[#E2682B]" />}
+                      {display.title}
+                    </p>
+                    <span className="text-xs text-[#5B6280]">{n.time}</span>
+                  </div>
+                  <p className="text-xs text-[#5B6280] mt-1">{display.message}</p>
+                  {display.locked && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setTab('subscription');
+                      }}
+                      className="mt-2 text-xs font-semibold text-[#E2682B] hover:underline cursor-pointer"
+                    >
+                      Upgrade Plan to Unlock →
+                    </button>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       )}
 
@@ -1114,19 +2005,191 @@ export function VendorDashboard() {
         </div>
       )}
 
-      {/* QUICK ADD MODAL */}
-      <Modal open={Boolean(addModal)} onClose={() => setAddModal(null)} title={`Add new ${addModal || ''}`}>
+      {/* QUICK ADD MODAL (ALL PUBLIC WEBSITE FIELDS + PHOTO UPLOADERS) */}
+      <Modal
+        open={Boolean(addModal)}
+        onClose={() => {
+          setAddModal(null);
+          setEditingItemId(null);
+        }}
+        title={`${editingItemId ? 'Edit' : 'Add new'} ${addModal || ''}`}
+      >
         <form onSubmit={handleSaveNewItem} className="space-y-4">
           <Input label="Title" required value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder={`Enter ${addModal} title`} />
+
           <div className="grid grid-cols-2 gap-3">
-            <Input label={addModal === 'job' ? 'Min Monthly Salary (₹)' : 'Price (₹)'} type="number" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} />
+            {addModal === 'job' ? (
+              <Select
+                label="Job Type"
+                value={newJobType}
+                onChange={(e) => setNewJobType(e.target.value as typeof newJobType)}
+                options={[
+                  { label: 'Full-time', value: 'Full-time' },
+                  { label: 'Part-time', value: 'Part-time' },
+                  { label: 'Remote', value: 'Remote' },
+                  { label: 'Contract', value: 'Contract' },
+                  { label: 'Internship', value: 'Internship' },
+                ]}
+              />
+            ) : (
+              <Select
+                label="Category"
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value)}
+                options={categories.map((c) => ({ label: c.name, value: c.name }))}
+              />
+            )}
             <Input
-              label={addModal === 'job' ? 'Experience' : addModal === 'offer' ? 'Badge text' : 'Duration / Time'}
-              value={newExtra}
-              onChange={(e) => setNewExtra(e.target.value)}
+              label="City / Location"
+              value={newLocation}
+              onChange={(e) => setNewLocation(e.target.value)}
+              placeholder="e.g. Ahmedabad"
             />
           </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label={addModal === 'job' ? 'Min Monthly Salary (₹)' : addModal === 'event' ? 'Ticket Price (₹, 0 = Free)' : 'Price (₹)'}
+              type="number"
+              value={newPrice}
+              onChange={(e) => setNewPrice(e.target.value)}
+            />
+            {addModal === 'product' ? (
+              <Input label="Original MRP (₹)" type="number" value={newOriginalPrice} onChange={(e) => setNewOriginalPrice(e.target.value)} />
+            ) : addModal === 'job' ? (
+              <Input label="Max Monthly Salary (₹)" type="number" value={newSalaryMax} onChange={(e) => setNewSalaryMax(e.target.value)} />
+            ) : (
+              <Input
+                label={addModal === 'offer' ? 'Badge (e.g. 25% OFF)' : 'Duration / Time'}
+                value={newExtra}
+                onChange={(e) => setNewExtra(e.target.value)}
+              />
+            )}
+          </div>
+
+          {addModal === 'job' && (
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Experience Required" value={newExtra} onChange={(e) => setNewExtra(e.target.value)} placeholder="e.g. 1-3 yrs" />
+              <Input label="Skills (comma-separated)" value={newSkills} onChange={(e) => setNewSkills(e.target.value)} placeholder="React, TypeScript" />
+            </div>
+          )}
+
+          {addModal === 'event' && (
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Event Date" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
+              <Input label="Venue" value={newVenue} onChange={(e) => setNewVenue(e.target.value)} placeholder="Auditorium / Courtyard" />
+            </div>
+          )}
+
+          {addModal === 'offer' && (
+            <div className="grid grid-cols-3 gap-3">
+              <Input label="Promo Code" value={newPromoCode} onChange={(e) => setNewPromoCode(e.target.value)} />
+              <Input label="Valid Until" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
+              <Select
+                label="Spotlight"
+                value={newSpotlightType}
+                onChange={(e) => setNewSpotlightType(e.target.value as typeof newSpotlightType)}
+                options={[
+                  { label: 'Weekend', value: 'weekend' },
+                  { label: 'Spotlight', value: 'spotlight' },
+                  { label: 'New Arrival', value: 'new-arrival' },
+                ]}
+              />
+            </div>
+          )}
+
           <Textarea label="Description" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Short clear description..." />
+
+          {(addModal === 'offer' || addModal === 'service') && (
+            <label className="block rounded-2xl border border-dashed border-[#D8CBB8] hover:border-[#E2682B] p-3.5 cursor-pointer bg-[#FFFBF6]">
+              <span className="block text-xs font-semibold text-[#1E2A5E] mb-1.5">
+                {addModal === 'offer' ? 'Offer Photo' : 'Service Photo'}
+              </span>
+              <div className="flex items-center gap-3">
+                {newOfferImage ? (
+                  <img src={newOfferImage} alt="Preview" className="w-16 h-12 rounded-xl object-cover" />
+                ) : (
+                  <div className="w-12 h-12 rounded-xl bg-[#FFF3E6] text-[#E2682B] flex items-center justify-center">
+                    <Upload className="w-5 h-5" />
+                  </div>
+                )}
+                <span className="text-xs font-semibold text-[#5B6280]">
+                  {uploadingModalMedia ? 'Uploading...' : newOfferImage ? 'Photo uploaded' : 'Click to upload photo'}
+                </span>
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setUploadingModalMedia(true);
+                  try {
+                    const fd = new FormData();
+                    fd.append('file', file);
+                    fd.append('title', newTitle || 'Photo');
+                    const res = await apiPost<{ url?: string }>('/media/', fd);
+                    if (res?.url) setNewOfferImage(res.url);
+                  } finally {
+                    setUploadingModalMedia(false);
+                  }
+                }}
+              />
+            </label>
+          )}
+          {(addModal === 'event' || addModal === 'product') && (
+            <div className="space-y-2">
+              <label className="block rounded-2xl border border-dashed border-[#D8CBB8] hover:border-[#E2682B] p-3.5 cursor-pointer bg-[#FFFBF6]">
+                <span className="block text-xs font-semibold text-[#1E2A5E] mb-1">
+                  {addModal === 'event' ? 'Event Photos (Select multiple)' : 'Product Photos (Select multiple)'}
+                </span>
+                <span className="text-xs text-[#5B6280]">
+                  {uploadingModalMedia ? 'Uploading photos...' : `Click to add one or more photos (${newEventImages.length} added)`}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={async (e) => {
+                    const files = Array.from(e.target.files || []);
+                    if (!files.length) return;
+                    setUploadingModalMedia(true);
+                    try {
+                      const uploaded: string[] = [];
+                      for (const f of files) {
+                        const fd = new FormData();
+                        fd.append('file', f);
+                        fd.append('title', newTitle || 'Photo');
+                        const res = await apiPost<{ url?: string }>('/media/', fd);
+                        if (res?.url) uploaded.push(res.url);
+                      }
+                      setNewEventImages((prev) => [...prev, ...uploaded]);
+                    } finally {
+                      setUploadingModalMedia(false);
+                    }
+                  }}
+                />
+              </label>
+              {newEventImages.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {newEventImages.map((img, i) => (
+                    <div key={i} className="relative w-16 h-12 rounded-xl overflow-hidden border border-[#EBE4DA]">
+                      <img src={img} alt={`Preview ${i + 1}`} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setNewEventImages((prev) => prev.filter((_, idx) => idx !== i))}
+                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white text-[10px] flex items-center justify-center cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAddModal(null)}>Cancel</Button>
             <Button type="submit" variant="primary">Publish {addModal}</Button>

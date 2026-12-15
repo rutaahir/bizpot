@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
@@ -188,9 +188,20 @@ function GlobalSearchModal() {
 
 // ---------- City Selector Modal ----------
 function CitySelectorModal() {
-  const { cityModalOpen, setCityModalOpen, cities, selectedCity, setSelectedCity, addToast } = useApp();
+  const { cityModalOpen, setCityModalOpen, cities, listings, selectedCity, setSelectedCity, addToast } = useApp();
   const [search, setSearch] = useState('');
   const [detecting, setDetecting] = useState(false);
+
+  const cityCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    listings
+      .filter((l) => l.status === 'approved')
+      .forEach((l) => {
+        const key = (l.city || '').toLowerCase();
+        if (key) map[key] = (map[key] || 0) + 1;
+      });
+    return map;
+  }, [listings]);
 
   const filtered = cities.filter(
     (c) =>
@@ -199,19 +210,92 @@ function CitySelectorModal() {
   );
   const popular = cities.filter((c) => c.popular);
 
+  const applyDetectedCity = (rawCity: string) => {
+    const clean = (rawCity || '').trim();
+    const matched = cities.find(
+      (c) =>
+        c.name.toLowerCase() === clean.toLowerCase() ||
+        clean.toLowerCase().includes(c.name.toLowerCase()) ||
+        c.name.toLowerCase().includes(clean.toLowerCase())
+    );
+    const finalCity = matched?.name || clean || 'Ahmedabad';
+    setSelectedCity(finalCity);
+    setCityModalOpen(false);
+    addToast(`Location detected: ${finalCity}`, `Showing businesses, offers, events & jobs in ${finalCity}.`, 'success');
+  };
+
+  const detectViaIpFallback = async () => {
+    try {
+      const res = await fetch('https://ipwho.is/');
+      const data = await res.json();
+      if (data?.success && data?.city) {
+        applyDetectedCity(data.city);
+        return;
+      }
+    } catch {
+      // try secondary IP provider
+    }
+    try {
+      const res2 = await fetch('https://ipapi.co/json/');
+      const data2 = await res2.json();
+      if (data2?.city) {
+        applyDetectedCity(data2.city);
+        return;
+      }
+    } catch {
+      // ignore
+    }
+    addToast('Could not detect location automatically', 'Please select your city from the list below.', 'warning');
+  };
+
   const handleDetect = () => {
     setDetecting(true);
-    setTimeout(() => {
-      setDetecting(false);
-      setSelectedCity('Ahmedabad');
-      setCityModalOpen(false);
-      addToast('Location detected: Ahmedabad', 'Showing local listings in Ahmedabad first.', 'success');
-    }, 650);
+    if (!navigator.geolocation) {
+      void detectViaIpFallback().finally(() => setDetecting(false));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`
+          );
+          const data = await res.json();
+          const rawCity =
+            data?.address?.city ||
+            data?.address?.town ||
+            data?.address?.village ||
+            data?.address?.state_district ||
+            '';
+          if (rawCity) {
+            applyDetectedCity(rawCity);
+          } else {
+            await detectViaIpFallback();
+          }
+        } catch {
+          await detectViaIpFallback();
+        } finally {
+          setDetecting(false);
+        }
+      },
+      async () => {
+        await detectViaIpFallback();
+        setDetecting(false);
+      },
+      { enableHighAccuracy: false, timeout: 6000 }
+    );
   };
 
   return (
-    <Modal open={cityModalOpen} onClose={() => setCityModalOpen(false)} title="Choose your neighborhood city" subtitle="We prioritize local listings first, then nearby cities" maxWidth="max-w-xl">
-      <div className="flex flex-col sm:flex-row gap-2.5 mb-5">
+    <Modal
+      open={cityModalOpen}
+      onClose={() => setCityModalOpen(false)}
+      title="Choose your location preference"
+      subtitle="Filter all businesses, offers, events, jobs & products by your city or view All Cities"
+      maxWidth="max-w-xl"
+    >
+      <div className="flex flex-col sm:flex-row gap-2.5 mb-4">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-[#8E94AC] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -222,69 +306,104 @@ function CitySelectorModal() {
             className="w-full min-h-[44px] pl-10 pr-4 rounded-2xl bg-white border border-[#EBE4DA] text-sm outline-none focus:border-[#E2682B]"
           />
         </div>
-        <Button variant="secondary" loading={detecting} onClick={handleDetect}>
-          <Navigation className="w-4 h-4 text-[#E2682B]" />
-          <span>Detect my location</span>
+        <Button variant="primary" loading={detecting} onClick={handleDetect} className="shrink-0">
+          <Navigation className="w-4 h-4" />
+          <span>Use Current Location</span>
         </Button>
       </div>
 
-      <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FFF3E6]/70 border border-[#EBE4DA] mb-5">
-        <LottieSticker kind="location" className="w-11 h-11" />
-        <div className="text-xs">
-          <p className="font-bold text-[#1E2A5E]">Popular BizPot Cities</p>
-          <p className="text-[#5B6280]">Quick-switch to Nicobar, Gandhinagar, Vadodara, Calangute, or Ahmedabad.</p>
+      {/* All Cities Option */}
+      <button
+        type="button"
+        onClick={() => {
+          setSelectedCity('All Cities');
+          setCityModalOpen(false);
+          addToast('Showing All Cities', 'Displaying listings, offers, events & jobs across India.', 'info');
+        }}
+        className={`w-full mb-4 flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+          selectedCity === 'All Cities'
+            ? 'bg-[#1E2A5E] text-white border-[#1E2A5E] shadow-md'
+            : 'bg-[#FFF3E6]/70 border-[#EBE4DA] text-[#1E2A5E] hover:border-[#E2682B]'
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <span
+            className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+              selectedCity === 'All Cities' ? 'bg-white/15 text-[#F2B33D]' : 'bg-white text-[#E2682B]'
+            }`}
+          >
+            <MapPin className="w-4 h-4" />
+          </span>
+          <div>
+            <p className="text-sm font-display font-bold">All Cities</p>
+            <p className={`text-[11px] ${selectedCity === 'All Cities' ? 'text-white/80' : 'text-[#5B6280]'}`}>
+              Show data from every city across BizPot
+            </p>
+          </div>
         </div>
-      </div>
+        <span
+          className={`px-2.5 py-1 rounded-full text-xs font-bold tabular-nums ${
+            selectedCity === 'All Cities' ? 'bg-white/20 text-white' : 'bg-white text-[#E2682B]'
+          }`}
+        >
+          {listings.filter((l) => l.status === 'approved').length}
+        </span>
+      </button>
 
-      <div className="mb-5">
-        <p className="text-xs font-semibold text-[#5B6280] mb-2">Popular cities</p>
-        <div className="flex flex-wrap gap-2">
-          {popular.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => {
-                setSelectedCity(c.name);
-                setCityModalOpen(false);
-                addToast(`City changed to ${c.name}`, undefined, 'info');
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                selectedCity === c.name
-                  ? 'bg-[#1E2A5E] text-white'
-                  : 'bg-white border border-[#EBE4DA] text-[#1E2A5E] hover:border-[#E2682B]'
-              }`}
-            >
-              {c.name}
-            </button>
-          ))}
+      {popular.length > 0 && (
+        <div className="mb-4">
+          <p className="text-xs font-semibold text-[#5B6280] mb-2">Popular cities</p>
+          <div className="flex flex-wrap gap-2">
+            {popular.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  setSelectedCity(c.name);
+                  setCityModalOpen(false);
+                  addToast(`Location set to ${c.name}`, `Showing only ${c.name} data.`, 'info');
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                  selectedCity === c.name
+                    ? 'bg-[#1E2A5E] text-white'
+                    : 'bg-white border border-[#EBE4DA] text-[#1E2A5E] hover:border-[#E2682B]'
+                }`}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div>
-        <p className="text-xs font-semibold text-[#5B6280] mb-2">All cities ({filtered.length})</p>
-        <div className="grid sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
-          {filtered.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => {
-                setSelectedCity(c.name);
-                setCityModalOpen(false);
-                addToast(`City changed to ${c.name}`, undefined, 'info');
-              }}
-              className={`flex items-center justify-between p-3 rounded-2xl border text-left cursor-pointer transition-colors ${
-                selectedCity === c.name
-                  ? 'bg-[#FFF3E6] border-[#E2682B]'
-                  : 'bg-white border-[#EBE4DA] hover:bg-[#FFFBF6]'
-              }`}
-            >
-              <div>
-                <p className="text-sm font-display font-bold text-[#1E2A5E]">{c.name}</p>
-                <p className="text-xs text-[#5B6280]">{c.state}</p>
-              </div>
-              <span className="text-xs font-semibold text-[#E2682B] tabular-nums">{c.listingCount}</span>
-            </button>
-          ))}
+        <p className="text-xs font-semibold text-[#5B6280] mb-2">Select a city ({filtered.length})</p>
+        <div className="grid sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+          {filtered.map((c) => {
+            const count = cityCounts[c.name.toLowerCase()] ?? c.listingCount;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  setSelectedCity(c.name);
+                  setCityModalOpen(false);
+                  addToast(`Location set to ${c.name}`, `Showing only ${c.name} data.`, 'info');
+                }}
+                className={`flex items-center justify-between p-3 rounded-2xl border text-left cursor-pointer transition-colors ${
+                  selectedCity === c.name
+                    ? 'bg-[#FFF3E6] border-[#E2682B]'
+                    : 'bg-white border-[#EBE4DA] hover:bg-[#FFFBF6]'
+                }`}
+              >
+                <div>
+                  <p className="text-sm font-display font-bold text-[#1E2A5E]">{c.name}</p>
+                  <p className="text-xs text-[#5B6280]">{c.state}</p>
+                </div>
+                <span className="text-xs font-semibold text-[#E2682B] tabular-nums">{count}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </Modal>
@@ -487,15 +606,24 @@ export function DemoPanel() {
   const { demoRole, setDemoRole } = useApp();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
-  const roles: { id: DemoRole; label: string; hint: string }[] = [
-    { id: 'guest', label: 'Guest', hint: 'Contact & inquiry locked' },
-    { id: 'user', label: 'User', hint: 'Unlocked inquiries & reviews' },
-    { id: 'vendor_free', label: 'Vendor (No Plan)', hint: 'Blurred count-only leads' },
-    { id: 'vendor_gold', label: 'Vendor (Gold)', hint: 'Full leads & brochure' },
-    { id: 'vendor_platinum', label: 'Vendor (Platinum)', hint: 'Featured + high limits' },
-    { id: 'admin', label: 'Super Admin', hint: 'All controls & plans' },
+  const roles: { id: DemoRole; label: string; hint: string; portalPath: string }[] = [
+    { id: 'guest', label: 'Guest', hint: 'Contact & inquiry locked', portalPath: '/' },
+    { id: 'user', label: 'User', hint: 'Unlocked inquiries & reviews', portalPath: '/user' },
+    { id: 'vendor_free', label: 'Vendor (No Plan)', hint: 'Blurred count-only leads', portalPath: '/vendor' },
+    { id: 'vendor_gold', label: 'Vendor (Gold)', hint: 'Full leads & brochure', portalPath: '/vendor' },
+    { id: 'vendor_platinum', label: 'Vendor (Platinum)', hint: 'Featured + high limits', portalPath: '/vendor' },
+    { id: 'admin', label: 'Super Admin', hint: 'All controls & plans', portalPath: '/admin' },
   ];
+
+  const handleSelectRole = (r: (typeof roles)[number]) => {
+    setDemoRole(r.id);
+    if (pathname.startsWith('/admin') || pathname.startsWith('/vendor') || pathname.startsWith('/user')) {
+      navigate(r.portalPath);
+    }
+    setOpen(false);
+  };
 
   const activeLabel = roles.find((r) => r.id === demoRole)?.label || 'Guest';
 
@@ -524,7 +652,7 @@ export function DemoPanel() {
               <button
                 key={r.id}
                 type="button"
-                onClick={() => setDemoRole(r.id)}
+                onClick={() => handleSelectRole(r)}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs transition-colors cursor-pointer ${
                   demoRole === r.id
                     ? 'bg-[#1E2A5E] text-white font-semibold'
@@ -545,10 +673,10 @@ export function DemoPanel() {
           <p className="text-[11px] font-semibold text-[#5B6280] mt-3.5 mb-2">Quick Portal Links</p>
           <div className="grid grid-cols-2 gap-1.5">
             {[
-              { label: 'Public Site', to: '/', icon: Compass },
-              { label: 'User', to: '/user', icon: User },
-              { label: 'Vendor', to: '/vendor', icon: Store },
-              { label: 'Super Admin', to: '/admin', icon: ShieldCheck },
+              { label: 'Public Site', to: '/', icon: Compass, role: null as DemoRole | null },
+              { label: 'User', to: '/user', icon: User, role: 'user' as DemoRole | null },
+              { label: 'Vendor', to: '/vendor', icon: Store, role: 'vendor_gold' as DemoRole | null },
+              { label: 'Super Admin', to: '/admin', icon: ShieldCheck, role: 'admin' as DemoRole | null },
             ].map((p) => {
               const Icon = p.icon;
               return (
@@ -556,6 +684,9 @@ export function DemoPanel() {
                   key={p.to}
                   type="button"
                   onClick={() => {
+                    if (p.role && demoRole !== p.role && !(p.to === '/vendor' && demoRole.startsWith('vendor'))) {
+                      setDemoRole(p.role);
+                    }
                     navigate(p.to);
                     setOpen(false);
                   }}

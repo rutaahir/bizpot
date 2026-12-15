@@ -6,6 +6,7 @@ import {
   CalendarHeart,
   ChevronDown,
   Heart,
+  History,
   Home,
   LayoutDashboard,
   LogOut,
@@ -15,7 +16,6 @@ import {
   Search,
   ShieldCheck,
   ShoppingBag,
-  ShoppingCart,
   Sparkles,
   Store,
   Tag,
@@ -43,8 +43,8 @@ function BizPotBrandMark() {
     >
       <img
         src={BIZPOT_LOGO}
-        alt="BizPot — Discover your neighborhood"
-        className="h-10 sm:h-11 xl:h-12 w-auto object-contain drop-shadow-[0_2px_6px_rgba(23,45,104,0.08)]"
+        alt="BizPot — One Platform, Endless Possibilities"
+        className="h-14 sm:h-16 xl:h-[66px] w-auto max-w-[165px] xl:max-w-[185px] object-contain drop-shadow-[0_2px_6px_rgba(23,45,104,0.08)]"
       />
     </motion.div>
   );
@@ -402,45 +402,49 @@ export function Header({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
             </div>
           )}
 
-          {/* Heart / Bookmarks */}
-          <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.94 }} className="hidden sm:block">
-            <Link
-              to="/bookmarks"
-              aria-label={`Bookmarks (${bookmarks.length})`}
-              title="Bookmarks"
-              className="relative w-9 h-9 rounded-full bg-[#F6F7FB] hover:bg-[#FFF3E6] border border-[#E6E8F0] hover:border-[#F58220]/40 hover:shadow-[0_0_0_4px_rgba(245,130,32,0.1)] text-[#13204F] hover:text-[#E2682B] flex items-center justify-center transition-all"
-            >
-              <Heart className="w-4 h-4" />
-              {bookmarks.length > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E2682B] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-                  {bookmarks.length}
-                </span>
-              )}
-            </Link>
-          </motion.div>
+          {demoRole !== 'guest' && (
+            <>
+              {/* Heart / Bookmarks */}
+              <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.94 }} className="hidden sm:block">
+                <Link
+                  to="/bookmarks"
+                  aria-label={`Bookmarks (${bookmarks.length})`}
+                  title="Bookmarks"
+                  className="relative w-9 h-9 rounded-full bg-[#F6F7FB] hover:bg-[#FFF3E6] border border-[#E6E8F0] hover:border-[#F58220]/40 hover:shadow-[0_0_0_4px_rgba(245,130,32,0.1)] text-[#13204F] hover:text-[#E2682B] flex items-center justify-center transition-all"
+                >
+                  <Heart className="w-4 h-4" />
+                  {bookmarks.length > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E2682B] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                      {bookmarks.length}
+                    </span>
+                  )}
+                </Link>
+              </motion.div>
 
-          {/* Cart / Recently Viewed */}
-          <motion.button
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.94 }}
-            type="button"
-            onClick={() => setRecentlyViewedOpen(true)}
-            aria-label="Recently viewed & saved activity"
-            title="Recently Viewed"
-            className="relative hidden sm:inline-flex w-9 h-9 rounded-full bg-[#F6F7FB] hover:bg-[#FFF3E6] border border-[#E6E8F0] hover:border-[#F58220]/40 hover:shadow-[0_0_0_4px_rgba(245,130,32,0.1)] text-[#13204F] hover:text-[#E2682B] items-center justify-center transition-all cursor-pointer"
-          >
-            <ShoppingCart className="w-4 h-4" />
-            <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E63946] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
-              {bookmarks.length > 0 ? bookmarks.length : 2}
-            </span>
-          </motion.button>
+              {/* Cart / Recently Viewed */}
+              <motion.button
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.94 }}
+                type="button"
+                onClick={() => setRecentlyViewedOpen(true)}
+                aria-label="Recently viewed & saved activity"
+                title="Recently Viewed"
+                className="relative hidden sm:inline-flex w-9 h-9 rounded-full bg-[#F6F7FB] hover:bg-[#FFF3E6] border border-[#E6E8F0] hover:border-[#F58220]/40 hover:shadow-[0_0_0_4px_rgba(245,130,32,0.1)] text-[#13204F] hover:text-[#E2682B] items-center justify-center transition-all cursor-pointer"
+              >
+                <History className="w-4 h-4" />
+                <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E63946] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
+                  {bookmarks.length > 0 ? bookmarks.length : 2}
+                </span>
+              </motion.button>
+            </>
+          )}
 
           {/* + Add Listing Orange Pill with Sheen */}
           <motion.button
             whileHover={{ scale: 1.03, y: -1 }}
             whileTap={{ scale: 0.96 }}
             type="button"
-            onClick={() => navigate('/add-listing')}
+            onClick={() => navigate('/register?type=vendor')}
             className="bp-btn-sheen hidden sm:inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white text-xs font-semibold px-3.5 py-2 shadow-[0_8px_20px_-6px_rgba(226,90,29,0.55)] cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />

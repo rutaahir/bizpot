@@ -19,7 +19,7 @@ import { Header } from '../components/layout/Header';
 import { Footer } from '../components/layout/Footer';
 import { FloatingQuickHub } from '../components/layout/FloatingQuickHub';
 import { Drawer } from '../components/ui/Overlays';
-import { PageTransition, RouteProgressBar } from '../components/motion/MotionPrimitives';
+import { PageTransition, RouteProgressBar, ScrollProgressGlow } from '../components/motion/MotionPrimitives';
 
 export function PublicLayout() {
   const { setSearchOpen, demoRole, bookmarks } = useApp();
@@ -45,6 +45,7 @@ export function PublicLayout() {
         <div className="bp-dot-grid absolute inset-0 opacity-[0.16]" />
       </div>
 
+      <ScrollProgressGlow />
       <RouteProgressBar />
       <Header onOpenMobileMenu={() => setMobileMenuOpen(true)} />
 
@@ -61,7 +62,9 @@ export function PublicLayout() {
       {/* Mobile Bottom Tab Bar (<= 15% mobile viewport height) */}
       <nav
         aria-label="Mobile quick navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-[#EBE4DA] px-2 py-1.5 grid grid-cols-5"
+        className={`md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-[#EBE4DA] px-2 py-1.5 grid ${
+          demoRole === 'guest' ? 'grid-cols-4' : 'grid-cols-5'
+        }`}
       >
         <Link
           to="/"
@@ -89,20 +92,22 @@ export function PublicLayout() {
           <Search className="w-5 h-5 mb-0.5" />
           <span>Search</span>
         </button>
-        <Link
-          to="/bookmarks"
-          className={`relative flex flex-col items-center justify-center py-1 text-[11px] font-medium ${
-            location.pathname === '/bookmarks' ? 'text-[#E2682B]' : 'text-[#5B6280]'
-          }`}
-        >
-          <Bookmark className="w-5 h-5 mb-0.5" />
-          <span>Saved</span>
-          {bookmarks.length > 0 && (
-            <span className="absolute top-0.5 right-4 min-w-[15px] h-[15px] px-1 rounded-full bg-[#E2682B] text-white text-[9px] font-bold flex items-center justify-center">
-              {bookmarks.length}
-            </span>
-          )}
-        </Link>
+        {demoRole !== 'guest' && (
+          <Link
+            to="/bookmarks"
+            className={`relative flex flex-col items-center justify-center py-1 text-[11px] font-medium ${
+              location.pathname === '/bookmarks' ? 'text-[#E2682B]' : 'text-[#5B6280]'
+            }`}
+          >
+            <Bookmark className="w-5 h-5 mb-0.5" />
+            <span>Saved</span>
+            {bookmarks.length > 0 && (
+              <span className="absolute top-0.5 right-4 min-w-[15px] h-[15px] px-1 rounded-full bg-[#E2682B] text-white text-[9px] font-bold flex items-center justify-center">
+                {bookmarks.length}
+              </span>
+            )}
+          </Link>
+        )}
         <Link
           to={accountPath}
           className="flex flex-col items-center justify-center py-1 text-[11px] font-medium text-[#5B6280]"
@@ -117,7 +122,7 @@ export function PublicLayout() {
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
         title="BizPot Navigation"
-        subtitle="Discover your neighborhood"
+        subtitle="One Platform, Endless Possibilities"
         side="left"
       >
         <div className="space-y-5">

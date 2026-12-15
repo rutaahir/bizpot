@@ -1,4 +1,4 @@
-export const BIZPOT_LOGO = '/images/bizpot-logo.png';
+export const BIZPOT_LOGO = '/images/bizpot-logo.png?v=3';
 
 export const MEDIA = {
   dining: '/images/food-dining-lounge.jpg',

@@ -1,25 +1,97 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, useInView } from 'motion/react';
+import { motion, useInView, useScroll, useSpring } from 'motion/react';
 import { useLocation } from 'react-router-dom';
 import { Briefcase, MapPin, Search, ShoppingBag, Star, Ticket } from 'lucide-react';
 import { BIZPOT_LOGO } from '../../data/media';
+
+// ---------- Scroll Progress Glow ----------
+export function ScrollProgressGlow() {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 180, damping: 28, restDelta: 0.001 });
+  return (
+    <motion.div
+      style={{ scaleX, transformOrigin: '0% 50%' }}
+      className="fixed top-0 left-0 right-0 h-[3px] z-[95] bg-gradient-to-r from-[#FF9B42] via-[#E2682B] to-[#1E2A5E] pointer-events-none shadow-[0_0_10px_rgba(226,104,43,0.45)]"
+    />
+  );
+}
 
 // ---------- Scroll Reveal ----------
 export function ScrollReveal({
   children,
   delay = 0,
+  direction = 'up',
   className = '',
 }: {
   children: React.ReactNode;
   delay?: number;
+  direction?: 'up' | 'down' | 'left' | 'right' | 'scale';
+  className?: string;
+}) {
+  const initialMap = {
+    up: { opacity: 0, y: 32, scale: 0.97 },
+    down: { opacity: 0, y: -28, scale: 0.97 },
+    left: { opacity: 0, x: 36, scale: 0.98 },
+    right: { opacity: 0, x: -36, scale: 0.98 },
+    scale: { opacity: 0, scale: 0.92 },
+  };
+  return (
+    <motion.div
+      initial={initialMap[direction]}
+      whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+      viewport={{ once: true, amount: 0.08 }}
+      transition={{ duration: 0.62, delay, ease: [0.22, 1, 0.36, 1] }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+// ---------- Staggered Scroll Grid ----------
+export function ScrollStaggerGroup({
+  children,
+  className = '',
+  stagger = 0.06,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  stagger?: number;
+}) {
+  return (
+    <motion.div
+      initial="hidden"
+      whileInView="visible"
+      viewport={{ once: true, amount: 0.08 }}
+      variants={{
+        hidden: {},
+        visible: { transition: { staggerChildren: stagger } },
+      }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export function ScrollStaggerItem({
+  children,
+  className = '',
+}: {
+  children: React.ReactNode;
   className?: string;
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 18 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.12 }}
-      transition={{ duration: 0.42, delay, ease: [0.16, 1, 0.3, 1] }}
+      variants={{
+        hidden: { opacity: 0, y: 24, scale: 0.96 },
+        visible: {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] },
+        },
+      }}
       className={className}
     >
       {children}

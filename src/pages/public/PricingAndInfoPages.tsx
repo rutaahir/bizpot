@@ -27,6 +27,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { apiPost } from '../../api/client';
 import type { CmsPageContent } from '../../data/types';
 import { formatINR } from '../../utils/bizpotRules';
 import { Badge, Breadcrumb, Button, Input, Select, Textarea, Toggle } from '../../components/ui/Primitives';
@@ -75,9 +76,8 @@ export function PricingPage() {
                 key={c.id}
                 type="button"
                 onClick={() => setCycle(c.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  cycle === c.id ? 'bg-[#1E2A5E] text-white shadow-sm' : 'text-[#5B6280] hover:text-[#1E2A5E]'
-                }`}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${cycle === c.id ? 'bg-[#1E2A5E] text-white shadow-sm' : 'text-[#5B6280] hover:text-[#1E2A5E]'
+                  }`}
               >
                 {c.label}
               </button>
@@ -92,9 +92,8 @@ export function PricingPage() {
           {activePlans.map((plan) => (
             <div
               key={plan.id}
-              className={`rounded-[26px] p-7 bg-white flex flex-col justify-between ${
-                plan.isPopular ? 'bp-gradient-border shadow-xl' : 'border border-[#EBE4DA] shadow-sm'
-              }`}
+              className={`rounded-[26px] p-7 bg-white flex flex-col justify-between ${plan.isPopular ? 'bp-gradient-border shadow-xl' : 'border border-[#EBE4DA] shadow-sm'
+                }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -379,7 +378,13 @@ export function SavedAlertsPage() {
 // 11. CONTACT PAGE (Exact Ahmedabad Address + Priority + Lottie Success)
 // =========================================================================
 export function ContactPage() {
-  const { addToast } = useApp();
+  const { addToast, siteSettings, refreshBootstrap } = useApp();
+  const supportEmail = siteSettings.support_email || 'support@bizpot.in';
+  const supportPhone = siteSettings.support_phone || '+91 873 30 20 100';
+  const officeAddress =
+    siteSettings.office_address ||
+    'Titanium Business Park, B-1003, Railway Underpass/Crossing, off Sarkhej-Gandhinagar Highway, near Makarba, Makarba, Ahmedabad, Gujarat 380051';
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -388,18 +393,29 @@ export function ContactPage() {
   const [message, setMessage] = useState('');
   const [sent, setSent] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
       addToast('Please fill all required fields', undefined, 'warning');
       return;
     }
-    setSent(true);
-    addToast('Message received!', 'Our Ahmedabad support team will get back to you shortly.', 'success');
+    try {
+      await apiPost('/cms/contact/', {
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        subject: `[${priority}] ${subject.trim()}`,
+        message: message.trim(),
+      });
+      await refreshBootstrap();
+      setSent(true);
+      addToast('Message received!', 'Saved to database — Super Admin & Support can view your inquiry.', 'success');
+    } catch (err: any) {
+      addToast('Could not send message', err?.message || 'Please try again.', 'error');
+    }
   };
 
-  const mapsUrl =
-    'https://www.google.com/maps/search/?api=1&query=Titanium+Business+Park+Makarba+Ahmedabad+Gujarat+380051';
+  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(officeAddress)}`;
 
   return (
     <div className="bg-[#FFFBF6] pb-14 overflow-x-clip">
@@ -544,7 +560,7 @@ export function ContactPage() {
                     Thank you, {name}!
                   </h2>
                   <p className="text-sm text-[#5B6280] mt-2 max-w-md mx-auto">
-                    Your message ({priority} priority) has been logged with support@bizpot.in. Expect a reply within 4 business hours.
+                    Your message ({priority} priority) has been logged with {supportEmail}. Expect a reply within 4 business hours.
                   </p>
                   <Button
                     variant="secondary"
@@ -711,7 +727,7 @@ export function ContactPage() {
             {/* Email Card */}
             <Tilt3DCard className="rounded-[22px]">
               <a
-                href="mailto:support@bizpot.in"
+                href={`mailto:${supportEmail}`}
                 className="group bg-white rounded-[22px] border border-[#EFE5D8] shadow-[0_10px_30px_rgba(15,27,68,0.04)] hover:shadow-[0_16px_36px_rgba(240,107,34,0.12)] hover:border-[#F58220]/45 p-5 flex items-center justify-between gap-4 transition-all"
               >
                 <div className="flex items-center gap-4 min-w-0">
@@ -720,8 +736,8 @@ export function ContactPage() {
                   </span>
                   <div className="min-w-0">
                     <h3 className="text-sm font-display font-bold text-[#0F1B44]">Email</h3>
-                    <p className="text-sm font-semibold text-[#1B2140] mt-0.5 truncate">support@bizpot.in</p>
-                    <p className="text-xs text-[#5B6280] truncate">hello@bizpot.in</p>
+                    <p className="text-sm font-semibold text-[#1B2140] mt-0.5 truncate">{supportEmail}</p>
+                    <p className="text-xs text-[#5B6280] truncate">{siteSettings.site_name || 'BizPot'} Support</p>
                   </div>
                 </div>
                 <ArrowRight className="w-4 h-4 text-[#F06B22] shrink-0 group-hover:translate-x-1 transition-transform" />
@@ -731,7 +747,7 @@ export function ContactPage() {
             {/* Phone Card */}
             <Tilt3DCard className="rounded-[22px]">
               <a
-                href="tel:+918733020100"
+                href={`tel:${supportPhone.replace(/[^+\d]/g, '')}`}
                 className="group bg-white rounded-[22px] border border-[#EFE5D8] shadow-[0_10px_30px_rgba(15,27,68,0.04)] hover:shadow-[0_16px_36px_rgba(37,99,235,0.12)] hover:border-[#2563EB]/40 p-5 flex items-center justify-between gap-4 transition-all"
               >
                 <div className="flex items-center gap-4 min-w-0">
@@ -741,7 +757,7 @@ export function ContactPage() {
                   <div className="min-w-0">
                     <h3 className="text-sm font-display font-bold text-[#0F1B44]">Phone</h3>
                     <p className="text-base font-mono-num font-extrabold text-[#0F1B44] mt-0.5">
-                      +91 873 30 20 100
+                      {supportPhone}
                     </p>
                     <p className="text-xs text-[#5B6280]">Mon – Sat, 09:30 AM to 07:00 PM IST</p>
                   </div>
@@ -765,7 +781,7 @@ export function ContactPage() {
                   <div className="min-w-0">
                     <h3 className="text-sm font-display font-bold text-[#0F1B44]">Office</h3>
                     <p className="text-xs text-[#5B6280] mt-1 leading-relaxed">
-                      Titanium Business Park, B-1003, Railway Underpass/Crossing, off Sarkhej-Gandhinagar Highway, near Makarba, Makarba, Ahmedabad, Gujarat 380051
+                      {officeAddress}
                     </p>
                   </div>
                 </div>
@@ -914,9 +930,8 @@ export function FaqPage() {
             key={c}
             type="button"
             onClick={() => setCat(c)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-              cat === c ? 'bg-[#1E2A5E] text-white' : 'bg-white border border-[#EBE4DA] text-[#5B6280]'
-            }`}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${cat === c ? 'bg-[#1E2A5E] text-white' : 'bg-white border border-[#EBE4DA] text-[#5B6280]'
+              }`}
           >
             {c}
           </button>

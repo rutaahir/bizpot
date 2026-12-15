@@ -101,31 +101,23 @@ export function rankListingsForCity<T extends CityRankableListing>(
     return b.reviewCount - a.reviewCount;
   };
 
+  if (!selectedCity || selectedCity === 'All Cities') {
+    const allSorted = [...listings].sort(sortScore);
+    return {
+      items: allSorted.slice(0, minCount),
+      localCount: allSorted.length,
+      includesNearby: false,
+    };
+  }
+
   const local = listings
     .filter((l) => l.city.toLowerCase() === selectedCity.toLowerCase())
     .sort(sortScore);
 
-  if (local.length >= minCount) {
-    return { items: local.slice(0, minCount), localCount: local.length, includesNearby: false };
-  }
-
-  const nearbyOrder = NEARBY_CITIES_MAP[selectedCity] || [];
-  const remaining = listings
-    .filter((l) => l.city.toLowerCase() !== selectedCity.toLowerCase())
-    .sort((a, b) => {
-      const idxA = nearbyOrder.indexOf(a.city);
-      const idxB = nearbyOrder.indexOf(b.city);
-      const rankA = idxA === -1 ? 99 : idxA;
-      const rankB = idxB === -1 ? 99 : idxB;
-      if (rankA !== rankB) return rankA - rankB;
-      return sortScore(a, b);
-    });
-
-  const combined = [...local, ...remaining].slice(0, minCount);
   return {
-    items: combined,
+    items: local.slice(0, minCount),
     localCount: local.length,
-    includesNearby: combined.length > local.length,
+    includesNearby: false,
   };
 }
 
@@ -241,4 +233,38 @@ export function formatINR(amount: number): string {
     currency: 'INR',
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+/**
+ * Masks customer/applicant names and details in vendor notifications when the vendor has no active paid plan.
+ */
+export function formatVendorNotification(
+  n: { title: string; message: string; type?: string },
+  hasActivePlan: boolean
+): { title: string; message: string; locked: boolean } {
+  if (hasActivePlan) {
+    return { title: n.title, message: n.message, locked: false };
+  }
+  if (n.type === 'inquiry') {
+    return {
+      title: 'New customer inquiry received',
+      message: 'Purchase a plan to view customer name, contact info & inquiry details.',
+      locked: true,
+    };
+  }
+  if (n.type === 'job') {
+    return {
+      title: 'New job application received',
+      message: 'Purchase a plan to view applicant name, resume & application details.',
+      locked: true,
+    };
+  }
+  if (n.type === 'review') {
+    return {
+      title: n.title,
+      message: 'Purchase a plan to view customer name & full review details.',
+      locked: true,
+    };
+  }
+  return { title: n.title, message: n.message, locked: false };
 }

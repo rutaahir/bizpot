@@ -9,6 +9,7 @@ import {
   Coffee,
   Eye,
   EyeOff,
+  Image as ImageIcon,
   KeyRound,
   Keyboard,
   Lock,
@@ -22,8 +23,10 @@ import {
   Sparkles,
   Star,
   Store,
+  Upload,
   User,
 } from 'lucide-react';
+import { apiPost } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { BIZPOT_LOGO } from '../../data/media';
 import { evaluatePasswordStrength } from '../../utils/bizpotRules';
@@ -51,7 +54,7 @@ function AuthShell({ children }: { children: React.ReactNode }) {
         <div className="lg:col-span-6 bp-card rounded-[28px] p-6 sm:p-8 lg:p-10 flex flex-col justify-center">
           <div className="lg:hidden mb-5 flex items-center justify-between">
             <Link to="/">
-              <img src={BIZPOT_LOGO} alt="BizPot — Discover your neighborhood" className="h-11 w-auto object-contain" />
+              <img src={BIZPOT_LOGO} alt="BizPot — One Platform, Endless Possibilities" className="h-14 w-auto object-contain" />
             </Link>
             <Link to="/" className="text-xs font-semibold text-[#5B6280] hover:text-[#E2682B]">
               &larr; Home
@@ -68,7 +71,7 @@ function AuthShell({ children }: { children: React.ReactNode }) {
 // SIGN IN PAGE
 // =========================================================================
 export function SignInPage() {
-  const { setDemoRole, addToast } = useApp();
+  const { setDemoRole, authLogin, addToast } = useApp();
   const navigate = useNavigate();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -76,24 +79,22 @@ export function SignInPage() {
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
 
-  const handleSignIn = (e: React.FormEvent) => {
+  const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identifier.trim() || password.length < 4) {
       setError('Enter your email / user ID and password (min 4 characters).');
       return;
     }
     setError('');
-    const lower = identifier.toLowerCase();
-    if (lower.includes('admin')) {
-      setDemoRole('admin');
-      navigate('/admin');
-    } else if (lower.includes('vendor')) {
-      setDemoRole('vendor_gold');
-      navigate('/vendor');
-    } else {
-      setDemoRole('user');
-      navigate('/user');
+    const res = await authLogin(identifier.trim(), password, remember);
+    if (res.ok) {
+      const role = res.role;
+      if (role === 'admin') navigate('/admin');
+      else if (role?.startsWith('vendor')) navigate('/vendor');
+      else navigate('/user');
+      return;
     }
+    setError(res.message || 'Invalid credentials. Try seeded password BizPot@2026.');
   };
 
   return (
@@ -111,7 +112,7 @@ export function SignInPage() {
           className="hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-center space-y-6 pr-4"
         >
           <Link to="/" className="inline-block w-fit">
-            <img src={BIZPOT_LOGO} alt="BizPot — Discover your neighborhood" className="h-14 sm:h-16 w-auto object-contain drop-shadow-sm" />
+            <img src={BIZPOT_LOGO} alt="BizPot — One Platform, Endless Possibilities" className="h-16 sm:h-20 w-auto object-contain drop-shadow-sm" />
           </Link>
 
           <div className="space-y-3 max-w-xl">
@@ -159,7 +160,7 @@ export function SignInPage() {
             {/* Mobile Brand Bar */}
             <div className="lg:hidden flex items-center justify-between pb-2 border-b border-[#EBE4DA]">
               <Link to="/">
-                <img src={BIZPOT_LOGO} alt="BizPot — Discover your neighborhood" className="h-11 w-auto object-contain" />
+                <img src={BIZPOT_LOGO} alt="BizPot — One Platform, Endless Possibilities" className="h-14 w-auto object-contain" />
               </Link>
               <Link to="/" className="inline-flex items-center gap-1 text-xs font-semibold text-[#5B6280] hover:text-[#F47721]">
                 <ArrowLeft className="w-3.5 h-3.5" /> Back to BizPot
@@ -307,7 +308,7 @@ export function SignInPage() {
 // =========================================================================
 export function RegisterPage() {
   const [searchParams] = useSearchParams();
-  const { setDemoRole, triggerConfetti, addToast, categories } = useApp();
+  const { authRegister, triggerConfetti, addToast, categories, selectedCity } = useApp();
   const navigate = useNavigate();
 
   const [accountType, setAccountType] = useState<'user' | 'vendor'>(
@@ -322,6 +323,31 @@ export function RegisterPage() {
   const [vendorName, setVendorName] = useState('');
   const [vendorType, setVendorType] = useState(categories[0]?.name || 'Restaurants');
   const [vendorUserId, setVendorUserId] = useState('');
+  const [logoUrl, setLogoUrl] = useState('');
+  const [bannerUrl, setBannerUrl] = useState('');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+
+  const handleMediaUpload = async (file: File | undefined, kind: 'logo' | 'banner') => {
+    if (!file) return;
+    const setBusy = kind === 'logo' ? setUploadingLogo : setUploadingBanner;
+    const setUrl = kind === 'logo' ? setLogoUrl : setBannerUrl;
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('title', `${vendorName || 'Vendor'} ${kind}`);
+      const res = await apiPost<{ url?: string }>('/media/', fd);
+      if (res?.url) {
+        setUrl(res.url);
+        addToast(`${kind === 'logo' ? 'Company Logo' : 'Company Banner'} uploaded`, 'Saved to BizPot Media Library.', 'success');
+      }
+    } catch (err: any) {
+      addToast('Upload failed', err?.message || 'Could not upload image.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // Shared fields
   const [email, setEmail] = useState('');
@@ -335,6 +361,8 @@ export function RegisterPage() {
   const [captchaInput, setCaptchaInput] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [registered, setRegistered] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [regError, setRegError] = useState('');
 
   const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
   const passwordsMatch = password.length >= 6 && password === confirmPassword;
@@ -353,16 +381,54 @@ export function RegisterPage() {
     return baseValid && vendorName.trim().length > 0 && vendorUserId.trim().length >= 3;
   }, [accountType, agreed, captchaValid, email, firstName, lastName, passwordsMatch, phone, vendorName, vendorUserId]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isFormValid) return;
+    if (!isFormValid || submitting) return;
+    setSubmitting(true);
+    setRegError('');
+
+    const payload =
+      accountType === 'vendor'
+        ? {
+            email: email.trim(),
+            password,
+            name: vendorName.trim(),
+            phone: phone.trim(),
+            city: selectedCity || 'Ahmedabad',
+            role: 'vendor_free',
+            business_name: vendorName.trim(),
+            category: vendorType || categories[0]?.name || 'Restaurants',
+            user_id_handle: vendorUserId.trim(),
+            logo_url: logoUrl,
+            banner_url: bannerUrl,
+          }
+        : {
+            email: email.trim(),
+            password,
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+            phone: phone.trim(),
+            city: selectedCity || 'Ahmedabad',
+            role: 'user',
+          };
+
+    const res = await authRegister(payload);
+    setSubmitting(false);
+    if (!res.ok) {
+      setRegError(res.message || 'Could not create account. Please check your details.');
+      addToast('Registration failed', res.message || 'Please try again.', 'error');
+      return;
+    }
+
     setRegistered(true);
     triggerConfetti();
     if (accountType === 'vendor') {
-      setDemoRole('vendor_free');
-      addToast('Vendor account created!', 'Welcome to BizPot. Complete your business profile to go live.', 'success');
+      addToast(
+        'Vendor registered — Pending Verification',
+        `${vendorName} has been submitted to Super Admin for verification.`,
+        'info'
+      );
     } else {
-      setDemoRole('user');
       addToast('Welcome to BizPot!', 'Your neighborhood account is ready.', 'success');
     }
   };
@@ -370,17 +436,44 @@ export function RegisterPage() {
   if (registered) {
     return (
       <AuthShell>
-        <div className="py-8 text-center space-y-4">
-          <LottieSticker kind="success" loop={false} className="w-28 h-28 mx-auto" />
-          <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-[#1E2A5E]">
-            Account created successfully!
-          </h1>
-          <p className="text-sm text-[#5B6280] max-w-md mx-auto">
-            {accountType === 'vendor'
-              ? `${vendorName} is now registered on BizPot. Head to your Vendor Dashboard to customize your storefront and pick a plan.`
-              : `Welcome aboard, ${firstName}! You now have full access to vendor contacts, direct inquiries, job applications, and reviews.`}
-          </p>
-          <div className="pt-2 flex justify-center gap-3">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="py-8 text-center space-y-5"
+        >
+          <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
+            <motion.span
+              animate={{ scale: [1, 1.18, 1], opacity: [0.45, 0.15, 0.45] }}
+              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute inset-0 rounded-full bg-[#3E9B6B]/25"
+            />
+            <motion.div
+              initial={{ scale: 0, rotate: -25 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 18, delay: 0.1 }}
+              className="relative w-20 h-20 rounded-3xl bg-gradient-to-br from-[#3E9B6B] to-[#2B7A50] text-white flex items-center justify-center shadow-[0_16px_36px_rgba(62,155,107,0.32)]"
+            >
+              <CheckCircle2 className="w-10 h-10" />
+            </motion.div>
+          </div>
+
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-[#FFF3E6] text-[#E2682B] border border-[#F5D6B8]">
+              <Sparkles className="w-3.5 h-3.5" />
+              {accountType === 'vendor' ? 'Pending Super Admin Verification' : 'Account Active'}
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-[#1E2A5E]">
+              Account created successfully!
+            </h1>
+            <p className="text-sm text-[#5B6280] max-w-md mx-auto leading-relaxed">
+              {accountType === 'vendor'
+                ? `${vendorName} is now registered on BizPot and saved to the database. Super Admin will verify your business shortly — once verified, your Vendor Dashboard will unlock.`
+                : `Welcome aboard, ${firstName}! You now have full access to vendor contacts, direct inquiries, job applications, and reviews.`}
+            </p>
+          </div>
+
+          <div className="pt-2 flex flex-wrap justify-center gap-3">
             <Button
               variant="primary"
               onClick={() => navigate(accountType === 'vendor' ? '/vendor' : '/user')}
@@ -391,7 +484,7 @@ export function RegisterPage() {
               Explore Home
             </Button>
           </div>
-        </div>
+        </motion.div>
       </AuthShell>
     );
   }
@@ -409,7 +502,7 @@ export function RegisterPage() {
           className="hidden lg:flex lg:col-span-6 flex-col justify-center space-y-6 pr-4"
         >
           <Link to="/" className="inline-block w-fit">
-            <img src={BIZPOT_LOGO} alt="BizPot — Discover your neighborhood" className="h-14 sm:h-16 w-auto object-contain drop-shadow-sm" />
+            <img src={BIZPOT_LOGO} alt="BizPot — One Platform, Endless Possibilities" className="h-16 sm:h-20 w-auto object-contain drop-shadow-sm" />
           </Link>
 
           <div className="space-y-3 max-w-xl">
@@ -494,7 +587,7 @@ export function RegisterPage() {
             {/* Mobile Brand Header */}
             <div className="lg:hidden flex items-center justify-between pb-2 border-b border-[#EBE4DA]">
               <Link to="/">
-                <img src={BIZPOT_LOGO} alt="BizPot — Discover your neighborhood" className="h-11 w-auto object-contain" />
+                <img src={BIZPOT_LOGO} alt="BizPot — One Platform, Endless Possibilities" className="h-14 w-auto object-contain" />
               </Link>
               <Link to="/" className="text-xs font-semibold text-[#5B6280] hover:text-[#F47721]">
                 &larr; Home
@@ -587,6 +680,59 @@ export function RegisterPage() {
                     />
                   </div>
                   <Input label="User ID" required value={vendorUserId} onChange={(e) => setVendorUserId(e.target.value)} placeholder="e.g. kesar_kitchen_amd" hint="Unique handle used to sign in" />
+
+                  {/* Company Logo & Banner Uploaders */}
+                  <div className="grid sm:grid-cols-2 gap-3.5">
+                    <label className="group block rounded-2xl border border-dashed border-[#D8CBB8] hover:border-[#F47721] bg-[#FFFDFB] p-3.5 cursor-pointer transition-all">
+                      <span className="block text-xs font-semibold text-[#172D68] mb-2">Company Logo</span>
+                      <div className="flex items-center gap-3">
+                        {logoUrl ? (
+                          <img src={logoUrl} alt="Company logo preview" className="w-12 h-12 rounded-xl object-cover border border-[#EBE4DA] shrink-0" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-xl bg-[#FFF3E6] text-[#F47721] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                            <Upload className="w-5 h-5" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#1E2A5E] truncate">
+                            {uploadingLogo ? 'Uploading logo...' : logoUrl ? 'Logo uploaded' : 'Upload logo image'}
+                          </p>
+                          <p className="text-[11px] text-[#7D859E]">PNG, JPG, WebP (square)</p>
+                        </div>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleMediaUpload(e.target.files?.[0], 'logo')}
+                      />
+                    </label>
+
+                    <label className="group block rounded-2xl border border-dashed border-[#D8CBB8] hover:border-[#F47721] bg-[#FFFDFB] p-3.5 cursor-pointer transition-all">
+                      <span className="block text-xs font-semibold text-[#172D68] mb-2">Company Banner</span>
+                      <div className="flex items-center gap-3">
+                        {bannerUrl ? (
+                          <img src={bannerUrl} alt="Company banner preview" className="w-16 h-12 rounded-xl object-cover border border-[#EBE4DA] shrink-0" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-xl bg-[#EEF0FB] text-[#1E2A5E] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                            <ImageIcon className="w-5 h-5" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#1E2A5E] truncate">
+                            {uploadingBanner ? 'Uploading banner...' : bannerUrl ? 'Banner uploaded' : 'Upload cover banner'}
+                          </p>
+                          <p className="text-[11px] text-[#7D859E]">Wide cover (16:9 / 1200px)</p>
+                        </div>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleMediaUpload(e.target.files?.[0], 'banner')}
+                      />
+                    </label>
+                  </div>
                 </>
               )}
 
@@ -752,13 +898,19 @@ export function RegisterPage() {
                 }
               />
 
+              {regError && (
+                <div className="p-3 rounded-xl bg-[#FDF0EF] border border-[#F2C7C4] text-xs font-semibold text-[#C9423B]">
+                  {regError}
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={!isFormValid}
+                disabled={!isFormValid || submitting}
                 className="bp-btn-sheen w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white font-display font-bold text-sm shadow-[0_12px_28px_rgba(244,119,33,0.34)] hover:shadow-[0_16px_34px_rgba(244,119,33,0.44)] disabled:opacity-55 disabled:cursor-not-allowed hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer"
               >
                 <User className="w-4 h-4" />
-                <span>Create {accountType === 'vendor' ? 'Vendor' : 'User'} Account</span>
+                <span>{submitting ? 'Creating Account...' : `Create ${accountType === 'vendor' ? 'Vendor' : 'User'} Account`}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>

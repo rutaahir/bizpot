@@ -24,15 +24,40 @@ const LOTTIE_MAP = {
 export function LottieSticker({
   kind,
   className = 'w-20 h-20',
-  loop = true,
 }: {
   kind: keyof typeof LOTTIE_MAP;
   className?: string;
   loop?: boolean;
 }) {
+  const isSuccess = kind === 'success' || kind === 'confetti';
   return (
-    <div className={`inline-flex items-center justify-center shrink-0 ${className}`} aria-hidden="true">
-      <Lottie src={LOTTIE_MAP[kind]} autoplay loop={loop} style={{ width: '100%', height: '100%' }} />
+    <div className={`relative inline-flex items-center justify-center shrink-0 ${className}`} aria-hidden="true">
+      <motion.span
+        animate={{ scale: [1, 1.18, 1], opacity: [0.4, 0.14, 0.4] }}
+        transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+        className={`absolute inset-1 rounded-full ${isSuccess ? 'bg-[#3E9B6B]/25' : 'bg-[#F47721]/20'}`}
+      />
+      <motion.div
+        initial={{ scale: 0.6, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+        className={`relative w-3/4 h-3/4 rounded-3xl flex items-center justify-center text-white shadow-lg ${
+          isSuccess
+            ? 'bg-gradient-to-br from-[#3E9B6B] to-[#2B7A50] shadow-[#3E9B6B]/30'
+            : 'bg-gradient-to-br from-[#FF9B42] to-[#E2682B] shadow-[#E2682B]/30'
+        }`}
+      >
+        {isSuccess ? (
+          <svg viewBox="0 0 24 24" className="w-1/2 h-1/2 stroke-white fill-none" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" className="w-1/2 h-1/2 stroke-white fill-none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        )}
+      </motion.div>
     </div>
   );
 }

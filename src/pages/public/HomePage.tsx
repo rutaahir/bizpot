@@ -3,8 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
+  BadgePercent,
   Briefcase,
   Building2,
+  CalendarDays,
   CalendarHeart,
   CheckCircle2,
   ChevronDown,
@@ -27,9 +29,9 @@ import {
   TrendingUp,
   Users,
   UtensilsCrossed,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { INITIAL_TESTIMONIALS } from '../../data/mockData';
 import { formatINR, rankListingsForCity } from '../../utils/bizpotRules';
 import { Badge, Button, CategoryIcon } from '../../components/ui/Primitives';
 import { SafeImage } from '../../components/ui/Overlays';
@@ -52,6 +54,7 @@ import {
 export function HomePage() {
   const {
     selectedCity,
+    setSelectedCity,
     setCityModalOpen,
     categories,
     listings,
@@ -63,6 +66,7 @@ export function HomePage() {
     marqueeItems,
     heroSlides,
     faqs,
+    testimonials,
     addToast,
   } = useApp();
   const navigate = useNavigate();
@@ -108,6 +112,20 @@ export function HomePage() {
     [listings, selectedCity]
   );
 
+  const isAllCities = !selectedCity || selectedCity === 'All Cities';
+  const cityOffers = useMemo(
+    () => offers.filter((o) => o.active && (isAllCities || o.city.toLowerCase() === selectedCity.toLowerCase())),
+    [isAllCities, offers, selectedCity]
+  );
+  const cityEvents = useMemo(
+    () => events.filter((e) => isAllCities || e.city.toLowerCase() === selectedCity.toLowerCase()),
+    [events, isAllCities, selectedCity]
+  );
+  const cityJobs = useMemo(
+    () => jobs.filter((j) => isAllCities || j.location.toLowerCase().includes(selectedCity.toLowerCase())),
+    [isAllCities, jobs, selectedCity]
+  );
+
   // Events & Jobs auto-moving carousels (one by one)
   const [evtCarIdx, setEvtCarIdx] = useState(0);
   const [jobCarIdx, setJobCarIdx] = useState(0);
@@ -115,11 +133,11 @@ export function HomePage() {
 
   useEffect(() => {
     const id = setInterval(() => {
-      setEvtCarIdx((i) => (i + 1) % Math.max(events.length, 1));
-      setJobCarIdx((i) => (i + 1) % Math.max(jobs.length, 1));
+      setEvtCarIdx((i) => (i + 1) % Math.max(cityEvents.length, 1));
+      setJobCarIdx((i) => (i + 1) % Math.max(cityJobs.length, 1));
     }, 4200);
     return () => clearInterval(id);
-  }, [events.length, jobs.length]);
+  }, [cityEvents.length, cityJobs.length]);
 
   // How It Works mode (User / Vendor)
   const [howMode, setHowMode] = useState<'user' | 'vendor'>('user');
@@ -139,7 +157,7 @@ export function HomePage() {
     navigate(`/listings?${params.toString()}`);
   };
 
-  const activeOffers = offers.filter((o) => o.active);
+  const activeOffers = cityOffers;
   const activeMarquee = marqueeItems.filter((m) => m.active);
   const activeCategories = useMemo(() => categories.filter((c) => c.active), [categories]);
   const currentFood = foodSlides[syncedIdx % foodSlides.length];
@@ -162,6 +180,29 @@ export function HomePage() {
 
   const goPrevSynced = () => setSyncedIdx((i) => (i - 1 + foodSlides.length) % foodSlides.length);
   const goNextSynced = () => setSyncedIdx((i) => (i + 1) % foodSlides.length);
+
+  // Interactive Category Marquee (auto-scroll + mouse wheel + cursor drag + hover pause, no scrollbar)
+  const catMarqueeRef = useRef<HTMLDivElement>(null);
+  const catPausedRef = useRef(false);
+  const catDragRef = useRef({ active: false, startX: 0, scrollLeft: 0, moved: false });
+
+  useEffect(() => {
+    const el = catMarqueeRef.current;
+    if (!el) return;
+    let rafId = 0;
+    const step = () => {
+      if (!catPausedRef.current && !catDragRef.current.active && el.scrollWidth > el.clientWidth) {
+        el.scrollLeft += 0.65;
+        const half = el.scrollWidth / 2;
+        if (half > 0 && el.scrollLeft >= half) {
+          el.scrollLeft -= half;
+        }
+      }
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeCategories.length]);
 
   return (
     <div className="relative bg-gradient-to-b from-[#FFF9F0] via-[#FFFCF7] to-[#FFF9F0]">
@@ -193,21 +234,21 @@ export function HomePage() {
         </div>
 
         <div className="relative z-10 w-[95%] mx-auto flex flex-col justify-between gap-2.5">
-          {/* (a) Top Hero Bar: Left 80% Continuous Marquee + Right 20% Theme-Matched 3D Icon Dock */}
+          {/* (a) Top Hero Bar: Unified Continuous Marquee + Integrated BIZPOT QUICK ACCESS */}
           <motion.div
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-            className="shrink-0 rounded-2xl lg:rounded-full bg-white/95 backdrop-blur-xl border border-[#EBE4DA] shadow-[0_10px_28px_-10px_rgba(23,45,104,0.14)] p-1 flex flex-col lg:flex-row items-stretch lg:items-center gap-1.5 overflow-hidden"
+            className="relative shrink-0 mt-2 rounded-[22px] lg:rounded-full bg-white/95 backdrop-blur-xl border border-[#EBE4DA] shadow-[0_12px_32px_-8px_rgba(23,45,104,0.14)] p-1.5 flex flex-col lg:flex-row items-stretch lg:items-center gap-2 overflow-visible"
           >
-            {/* Left 80%: LIVE + Continuous Marquee */}
-            <div className="w-full lg:w-[80%] flex items-center gap-2 min-w-0 pl-1">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#172D68] to-[#203C85] text-white px-2.5 py-1 text-[10px] sm:text-[11px] font-display font-bold tracking-wide shrink-0 shadow-xs">
+            {/* Left: LIVE + Continuous Marquee */}
+            <div className="flex-1 min-w-0 flex items-center gap-2 pl-1 overflow-hidden">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#172D68] to-[#203C85] text-white px-3 py-1.5 text-[10px] sm:text-[11px] font-display font-bold tracking-wide shrink-0 shadow-xs">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#FF9B42] animate-pulse" />
                 <span>LIVE</span>
               </span>
 
-              <div className="relative bp-marquee-wrap flex-1 min-w-0 overflow-hidden rounded-full bg-[#FFF9F0]/80 py-1 px-2">
+              <div className="relative bp-marquee-wrap flex-1 min-w-0 overflow-hidden rounded-full bg-[#FFF9F0]/80 py-1.5 px-2">
                 <div className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-[#FFF9F0] to-transparent z-10" />
                 <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-[#FFF9F0] to-transparent z-10" />
                 <div className="bp-marquee-track-left gap-6 items-center">
@@ -226,105 +267,71 @@ export function HomePage() {
               </div>
             </div>
 
-            {/* Right 20%: Theme-Matched 3D Vertical Capsule Icons (Scroll to Homepage Section) */}
-            <div className="w-full lg:w-[20%] lg:min-w-[236px] shrink-0 rounded-2xl lg:rounded-full bg-[#FFF9F0] border border-[#EBE4DA] p-0.5 grid grid-cols-4 gap-1">
+            {/* Subtle seamless divider */}
+            <div className="hidden lg:block w-px h-9 bg-gradient-to-b from-transparent via-[#E6DDD0] to-transparent shrink-0" aria-hidden="true" />
+
+            {/* Right: Integrated BIZPOT QUICK ACCESS 4-Card Section */}
+            <div className="relative shrink-0 lg:w-[272px] grid grid-cols-4 gap-1 lg:gap-1.5 pt-0.5 lg:pt-0 lg:pr-0.5">
+              {/* Floating Top Orange Pill Badge (hidden on mobile) */}
+              <div className="hidden lg:inline-flex absolute -top-3.5 left-1/2 -translate-x-1/2 z-20 items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FF7A18] to-[#F4511E] text-white text-[9px] font-display font-extrabold tracking-wider uppercase whitespace-nowrap shadow-[0_6px_16px_rgba(244,81,30,0.42)] ring-2 ring-white">
+                <Zap className="w-2.5 h-2.5 fill-current" />
+                <span>BizPot Quick Access</span>
+              </div>
+
               {[
                 {
                   id: 'offers',
                   targetId: 'home-offers',
                   label: 'Offers',
-                  icon: (
-                    <svg viewBox="0 0 36 36" className="w-5 h-5 drop-shadow-[0_2px_3px_rgba(244,119,33,0.25)]" aria-hidden="true">
-                      <defs>
-                        <linearGradient id="icoGiftBox" x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0%" stopColor="#FFFFFF" />
-                          <stop offset="100%" stopColor="#E5DFD7" />
-                        </linearGradient>
-                        <linearGradient id="icoGiftRib" x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0%" stopColor="#FF9B42" />
-                          <stop offset="100%" stopColor="#F47721" />
-                        </linearGradient>
-                      </defs>
-                      <rect x="6" y="14" width="24" height="17" rx="3" fill="url(#icoGiftBox)" />
-                      <rect x="4" y="11" width="28" height="5" rx="2" fill="#FFFFFF" />
-                      <rect x="15.5" y="11" width="5" height="20" fill="url(#icoGiftRib)" />
-                      <path d="M18 11 C13 11 10 7 13 5 C16 3.5 18 8 18 11 Z" fill="url(#icoGiftRib)" />
-                      <path d="M18 11 C23 11 26 7 23 5 C20 3.5 18 8 18 11 Z" fill="url(#icoGiftRib)" />
-                    </svg>
-                  ),
+                  Icon: BadgePercent,
+                  cardBg: 'bg-gradient-to-b from-[#FFF7F0] to-[#FFE8D4] border-[#FCD6B5]',
+                  iconBg: 'bg-gradient-to-br from-[#FF7A18] to-[#F4511E] shadow-[0_6px_14px_rgba(244,81,30,0.34)]',
+                  bottomBar: 'bg-gradient-to-r from-[#FF9B42] to-[#F4511E]',
                 },
                 {
                   id: 'events',
                   targetId: 'home-events',
                   label: 'Events',
-                  icon: (
-                    <svg viewBox="0 0 36 36" className="w-5 h-5 drop-shadow-[0_2px_3px_rgba(23,45,104,0.2)]" aria-hidden="true">
-                      <rect x="5" y="7" width="22" height="22" rx="4" fill="#FFFFFF" stroke="#E5DFD7" strokeWidth="1" />
-                      <path d="M5 11 C5 8.8 6.8 7 9 7 H23 C25.2 7 27 8.8 27 11 V14 H5 Z" fill="#172D68" />
-                      <rect x="9.5" y="4.5" width="2.8" height="5" rx="1.4" fill="#F47721" />
-                      <rect x="19.5" y="4.5" width="2.8" height="5" rx="1.4" fill="#F47721" />
-                      <g fill="#F47721" opacity="0.75">
-                        <circle cx="10" cy="18" r="1.3" />
-                        <circle cx="14.5" cy="18" r="1.3" />
-                        <circle cx="19" cy="18" r="1.3" />
-                        <circle cx="10" cy="22.5" r="1.3" />
-                        <circle cx="14.5" cy="22.5" r="1.3" />
-                      </g>
-                      <circle cx="25.5" cy="24.5" r="6.5" fill="#FFFFFF" stroke="#F47721" strokeWidth="2.1" />
-                      <path d="M25.5 21.5 V24.5 L27.8 25.8" stroke="#172D68" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-                    </svg>
-                  ),
+                  Icon: CalendarDays,
+                  cardBg: 'bg-gradient-to-b from-[#F7F3FF] to-[#EBDFFF] border-[#DAC4FF]',
+                  iconBg: 'bg-gradient-to-br from-[#8B5CF6] to-[#6D28D9] shadow-[0_6px_14px_rgba(109,40,217,0.32)]',
+                  bottomBar: 'bg-gradient-to-r from-[#A78BFA] to-[#7C3AED]',
                 },
                 {
                   id: 'jobs',
                   targetId: 'home-jobs',
                   label: 'Jobs',
-                  icon: (
-                    <svg viewBox="0 0 36 36" className="w-5 h-5 drop-shadow-[0_2px_3px_rgba(23,45,104,0.2)]" aria-hidden="true">
-                      <defs>
-                        <linearGradient id="icoCase" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#203C85" />
-                          <stop offset="100%" stopColor="#172D68" />
-                        </linearGradient>
-                      </defs>
-                      <path d="M13 10 V8 C13 6.8 14 6 15.2 6 H20.8 C22 6 23 6.8 23 8 V10" fill="none" stroke="#172D68" strokeWidth="2.5" strokeLinecap="round" />
-                      <rect x="5" y="10" width="26" height="20" rx="4" fill="url(#icoCase)" />
-                      <path d="M5 14 C5 11.8 6.8 10 9 10 H27 C29.2 10 31 11.8 31 14 V18.5 H5 Z" fill="#2A4CA3" />
-                      <rect x="15.5" y="16.5" width="5" height="4.5" rx="1.5" fill="#FF9B42" />
-                    </svg>
-                  ),
+                  Icon: Briefcase,
+                  cardBg: 'bg-gradient-to-b from-[#F0F7FF] to-[#DCEBFF] border-[#BFE0FF]',
+                  iconBg: 'bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] shadow-[0_6px_14px_rgba(29,78,216,0.32)]',
+                  bottomBar: 'bg-gradient-to-r from-[#60A5FA] to-[#2563EB]',
                 },
                 {
                   id: 'products',
                   targetId: 'home-products',
                   label: 'Products',
-                  icon: (
-                    <svg viewBox="0 0 36 36" className="w-5 h-5 drop-shadow-[0_2px_3px_rgba(244,119,33,0.25)]" aria-hidden="true">
-                      <defs>
-                        <linearGradient id="icoBag" x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0%" stopColor="#FF9B42" />
-                          <stop offset="100%" stopColor="#F47721" />
-                        </linearGradient>
-                      </defs>
-                      <path d="M13 12 V9.5 C13 6.8 15.2 5 18 5 C20.8 5 23 6.8 23 9.5 V12" fill="none" stroke="#F47721" strokeWidth="2.4" strokeLinecap="round" />
-                      <path d="M7.5 12 H28.5 L30.5 29 C30.7 30.8 29.3 32 27.5 32 H8.5 C6.7 32 5.3 30.8 5.5 29 Z" fill="url(#icoBag)" />
-                      <path d="M13 16 C13 20 15.2 22.5 18 22.5 C20.8 22.5 23 20 23 16" fill="none" stroke="#FFF9F0" strokeWidth="2.1" strokeLinecap="round" />
-                    </svg>
-                  ),
+                  Icon: ShoppingBag,
+                  cardBg: 'bg-gradient-to-b from-[#ECFDF5] to-[#D1FAE5] border-[#A7F3D0]',
+                  iconBg: 'bg-gradient-to-br from-[#10B981] to-[#059669] shadow-[0_6px_14px_rgba(5,150,105,0.32)]',
+                  bottomBar: 'bg-gradient-to-r from-[#34D399] to-[#059669]',
                 },
-              ].map(({ id, targetId, label, icon }) => (
+              ].map(({ id, targetId, label, Icon, cardBg, iconBg, bottomBar }) => (
                 <motion.button
                   key={id}
                   type="button"
-                  whileHover={{ y: -1.5, scale: 1.03 }}
-                  whileTap={{ scale: 0.96 }}
+                  whileHover={{ y: -2.5, scale: 1.04 }}
+                  whileTap={{ scale: 0.95 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                   onClick={() => scrollToHomeSection(targetId)}
-                  className="rounded-xl lg:rounded-[16px] py-1 px-1 flex flex-col items-center justify-center gap-0.5 bg-white hover:bg-gradient-to-b hover:from-[#FFF0DF] hover:to-[#FFE2BE] border border-[#EBE4DA]/90 hover:border-[#F47721]/50 shadow-[0_2px_6px_rgba(23,45,104,0.06)] transition-all cursor-pointer"
+                  className={`relative overflow-hidden rounded-[12px] lg:rounded-[18px] py-1 px-0.5 lg:py-1.5 lg:px-1 flex flex-col items-center justify-center gap-0.5 lg:gap-1 border ${cardBg} shadow-[0_2px_8px_rgba(23,45,104,0.06)] hover:shadow-[0_8px_18px_rgba(23,45,104,0.12)] transition-shadow cursor-pointer group`}
                 >
-                  {icon}
-                  <span className="text-[10px] font-display font-bold text-[#172D68] leading-none">
+                  <span className={`w-5 h-5 lg:w-6 lg:h-6 rounded-md lg:rounded-lg ${iconBg} text-white flex items-center justify-center group-hover:scale-105 transition-transform`}>
+                    <Icon className="w-3 h-3 lg:w-3.5 lg:h-3.5 stroke-[2.2]" />
+                  </span>
+                  <span className="text-[9px] lg:text-[10px] font-display font-extrabold text-[#172D68] leading-none">
                     {label}
                   </span>
+                  <span className={`absolute bottom-0 inset-x-2 h-[2.5px] rounded-full ${bottomBar} opacity-80`} />
                 </motion.button>
               ))}
             </div>
@@ -429,9 +436,8 @@ export function HomePage() {
                           setSyncedIdx(idx);
                         }}
                         aria-label={`Go to banner ${idx + 1}`}
-                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                          idx === syncedIdx ? 'w-6 bg-[#F58220]' : 'w-1.5 bg-white/70 hover:bg-white'
-                        }`}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${idx === syncedIdx ? 'w-6 bg-[#F58220]' : 'w-1.5 bg-white/70 hover:bg-white'
+                          }`}
                       />
                     ))}
                   </div>
@@ -526,9 +532,8 @@ export function HomePage() {
                         setSyncedIdx(idx);
                       }}
                       aria-label={`Go to banner ${idx + 1}`}
-                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                        idx === syncedIdx ? 'w-6 bg-[#F58220]' : 'w-1.5 bg-white/75 hover:bg-white'
-                      }`}
+                      className={`h-1.5 rounded-full transition-all cursor-pointer ${idx === syncedIdx ? 'w-6 bg-[#F58220]' : 'w-1.5 bg-white/75 hover:bg-white'
+                        }`}
                     />
                   ))}
                 </div>
@@ -569,12 +574,65 @@ export function HomePage() {
               </Link>
             </div>
 
-            {/* Edge Fade Masks + Continuous Infinite Marquee */}
-            <div className="relative bp-category-marquee-wrap overflow-hidden py-0.5">
+            {/* Edge Fade Masks + Interactive Infinite Category Marquee (scroll by wheel, drag, or hover — no scrollbar) */}
+            <div
+              className="relative py-0.5"
+              onMouseEnter={() => {
+                catPausedRef.current = true;
+              }}
+              onMouseLeave={() => {
+                catPausedRef.current = false;
+                catDragRef.current.active = false;
+              }}
+            >
               <div className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-white to-transparent z-10" />
               <div className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-white to-transparent z-10" />
 
-              <div className="bp-category-marquee-track gap-3 items-stretch">
+              <div
+                ref={catMarqueeRef}
+                onWheel={(e) => {
+                  const el = catMarqueeRef.current;
+                  if (!el) return;
+                  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.preventDefault();
+                    el.scrollLeft += e.deltaY;
+                  }
+                  const half = el.scrollWidth / 2;
+                  if (half > 0) {
+                    if (el.scrollLeft >= half) el.scrollLeft -= half;
+                    else if (el.scrollLeft <= 0) el.scrollLeft += half;
+                  }
+                }}
+                onMouseDown={(e) => {
+                  const el = catMarqueeRef.current;
+                  if (!el) return;
+                  catDragRef.current = {
+                    active: true,
+                    startX: e.pageX - el.offsetLeft,
+                    scrollLeft: el.scrollLeft,
+                    moved: false,
+                  };
+                }}
+                onMouseMove={(e) => {
+                  const el = catMarqueeRef.current;
+                  if (!el || !catDragRef.current.active) return;
+                  const x = e.pageX - el.offsetLeft;
+                  const walk = (x - catDragRef.current.startX) * 1.3;
+                  if (Math.abs(walk) > 4) catDragRef.current.moved = true;
+                  el.scrollLeft = catDragRef.current.scrollLeft - walk;
+                }}
+                onMouseUp={() => {
+                  catDragRef.current.active = false;
+                }}
+                onClickCapture={(e) => {
+                  if (catDragRef.current.moved) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    catDragRef.current.moved = false;
+                  }
+                }}
+                className="flex gap-3 items-stretch overflow-x-auto select-none cursor-grab active:cursor-grabbing [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+              >
                 {[...activeCategories, ...activeCategories].map((cat, idx) => {
                   const stickerSrc = categoryStickerMap[cat.id];
                   return (
@@ -588,11 +646,10 @@ export function HomePage() {
                           <img
                             src={stickerSrc}
                             alt={cat.name}
-                            className={`w-full h-full ${
-                              cat.id === 'cat-restaurants'
+                            className={`w-full h-full ${cat.id === 'cat-restaurants'
                                 ? 'object-cover rounded-xl shadow-sm'
                                 : 'object-contain drop-shadow-xs'
-                            }`}
+                              }`}
                           />
                         ) : (
                           <div
@@ -626,7 +683,7 @@ export function HomePage() {
       <section aria-label="Smart neighborhood search" className="relative overflow-hidden py-5">
         <FloatingGradientOrbs tone="ivory" />
         <BackgroundParticles variant="warm" count={4} />
-        <div className="relative z-10 w-[95%] mx-auto">
+        <ScrollReveal direction="up" className="relative z-10 w-[95%] mx-auto">
           <form
             onSubmit={handleSmartSearch}
             className="rounded-2xl bg-[#FFFBF6] border border-[#EBE4DA] shadow-sm p-2.5 grid grid-cols-1 md:grid-cols-12 gap-2 items-center"
@@ -677,7 +734,7 @@ export function HomePage() {
               </Button>
             </div>
           </form>
-        </div>
+        </ScrollReveal>
       </section>
 
       {/* 4. TRENDING LISTINGS IN SELECTED CITY (Local first, then nearby) */}
@@ -688,12 +745,12 @@ export function HomePage() {
             <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
               <div>
                 <p className="text-xs font-semibold text-[#E2682B]">
-                  {trending.includesNearby
-                    ? `Local in ${selectedCity} (${trending.localCount}) + top picks from nearby cities`
-                    : `Handpicked favorites in ${selectedCity}`}
+                  {isAllCities
+                    ? `Top verified businesses across all cities (${trending.localCount})`
+                    : `Showing ${trending.localCount} verified businesses in ${selectedCity}`}
                 </p>
                 <h2 className="mt-1 text-2xl sm:text-3xl font-display font-bold text-[#1E2A5E]">
-                  Trending in {selectedCity}
+                  {isAllCities ? 'Trending Across All Cities' : `Trending in ${selectedCity}`}
                 </h2>
               </div>
               <div className="flex items-center gap-3">
@@ -711,11 +768,27 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {trending.items.map((listing) => (
-                <ListingCard key={listing.id} listing={listing} />
-              ))}
-            </div>
+            {trending.items.length === 0 ? (
+              <div className="bp-card rounded-3xl p-8 text-center">
+                <p className="text-sm font-display font-bold text-[#1E2A5E]">
+                  No listings found in {selectedCity} yet
+                </p>
+                <p className="text-xs text-[#5B6280] mt-1">
+                  Switch to All Cities or pick another location to explore businesses.
+                </p>
+                <div className="mt-4">
+                  <Button size="sm" variant="primary" onClick={() => setSelectedCity('All Cities')}>
+                    Show All Cities
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {trending.items.map((listing) => (
+                  <ListingCard key={listing.id} listing={listing} />
+                ))}
+              </div>
+            )}
           </ScrollReveal>
         </div>
       </section>
@@ -727,60 +800,60 @@ export function HomePage() {
         <SectionGlow color="orange" position="left" className="opacity-65" />
         <BackgroundParticles variant="sparkles" count={6} />
         <div className="relative z-10 w-[95%] mx-auto">
-        <ScrollReveal>
-          <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-            <div>
-              <p className="text-xs font-semibold text-[#E2682B]">Weekend Mega Offers · Spotlight · New Arrivals</p>
-              <h2 className="mt-1 text-2xl sm:text-3xl font-display font-bold text-[#1E2A5E]">
-                Featured Offers &amp; Promotions
-              </h2>
+          <ScrollReveal>
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+              <div>
+                <p className="text-xs font-semibold text-[#E2682B]">Weekend Mega Offers · Spotlight · New Arrivals</p>
+                <h2 className="mt-1 text-2xl sm:text-3xl font-display font-bold text-[#1E2A5E]">
+                  Featured Offers &amp; Promotions
+                </h2>
+              </div>
+              <Link to="/offers" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1E2A5E] hover:text-[#E2682B]">
+                <span>View all offers</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
-            <Link to="/offers" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1E2A5E] hover:text-[#E2682B]">
-              <span>View all offers</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {[
-              { label: 'Weekend Mega Offers', offer: activeOffers.find((o) => o.spotlightType === 'weekend') || activeOffers[0], accent: '#E2682B' },
-              { label: 'Featured Business Spotlight', offer: activeOffers.find((o) => o.spotlightType === 'spotlight') || activeOffers[1], accent: '#1E2A5E' },
-              { label: 'New Arrival Promotions', offer: activeOffers.find((o) => o.spotlightType === 'new-arrival') || activeOffers[2], accent: '#3E9B6B' },
-              { label: 'Local Exclusives', offer: activeOffers[3] || activeOffers[0], accent: '#F47721' },
-            ].map(({ label, offer, accent }) =>
-              offer ? (
-                <article key={offer.id} className="bp-card bp-card-hover rounded-[22px] overflow-hidden flex flex-col">
-                  <div className="relative h-44 overflow-hidden">
-                    <SafeImage src={offer.image} alt={offer.title} className="w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#1E2A5E]/75 via-transparent to-transparent" />
-                    <span
-                      style={{ backgroundColor: accent }}
-                      className="absolute top-3 left-3 text-white text-[11px] font-bold px-3 py-1 rounded-xl"
-                    >
-                      {label}
-                    </span>
-                    <span className="absolute bottom-3 left-3 text-white font-display font-bold text-sm">
-                      {offer.badge} · {offer.city}
-                    </span>
-                  </div>
-                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                    <div>
-                      <p className="text-xs font-semibold text-[#5B6280]">{offer.vendorName}</p>
-                      <h3 className="mt-1 text-base font-display font-bold text-[#1E2A5E]">{offer.title}</h3>
-                      <p className="mt-1.5 text-xs text-[#5B6280] leading-relaxed">{offer.subtitle}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {[
+                { label: 'Weekend Mega Offers', offer: activeOffers.find((o) => o.spotlightType === 'weekend') || activeOffers[0], accent: '#E2682B' },
+                { label: 'Featured Business Spotlight', offer: activeOffers.find((o) => o.spotlightType === 'spotlight') || activeOffers[1], accent: '#1E2A5E' },
+                { label: 'New Arrival Promotions', offer: activeOffers.find((o) => o.spotlightType === 'new-arrival') || activeOffers[2], accent: '#3E9B6B' },
+                { label: 'Local Exclusives', offer: activeOffers[3] || activeOffers[0], accent: '#F47721' },
+              ].map(({ label, offer, accent }) =>
+                offer ? (
+                  <article key={offer.id} className="bp-card bp-card-hover rounded-[22px] overflow-hidden flex flex-col">
+                    <div className="relative h-44 overflow-hidden">
+                      <SafeImage src={offer.image} alt={offer.title} className="w-full h-full object-cover" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#1E2A5E]/75 via-transparent to-transparent" />
+                      <span
+                        style={{ backgroundColor: accent }}
+                        className="absolute top-3 left-3 text-white text-[11px] font-bold px-3 py-1 rounded-xl"
+                      >
+                        {label}
+                      </span>
+                      <span className="absolute bottom-3 left-3 text-white font-display font-bold text-sm">
+                        {offer.badge} · {offer.city}
+                      </span>
                     </div>
-                    <div className="flex items-center justify-between pt-3 border-t border-[#EBE4DA]">
-                      <span className="font-mono-num text-xs font-bold text-[#E2682B]">Code: {offer.code}</span>
-                      <Link to={`/listings/${offer.listingId}`} className="text-xs font-semibold text-[#1E2A5E] hover:text-[#E2682B]">
-                        View offer &rarr;
-                      </Link>
+                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-semibold text-[#5B6280]">{offer.vendorName}</p>
+                        <h3 className="mt-1 text-base font-display font-bold text-[#1E2A5E]">{offer.title}</h3>
+                        <p className="mt-1.5 text-xs text-[#5B6280] leading-relaxed">{offer.subtitle}</p>
+                      </div>
+                      <div className="flex items-center justify-between pt-3 border-t border-[#EBE4DA]">
+                        <span className="font-mono-num text-xs font-bold text-[#E2682B]">Code: {offer.code}</span>
+                        <Link to={`/listings/${offer.listingId}`} className="text-xs font-semibold text-[#1E2A5E] hover:text-[#E2682B]">
+                          View offer &rarr;
+                        </Link>
+                      </div>
                     </div>
-                  </div>
-                </article>
-              ) : null
-            )}
-          </div>
-        </ScrollReveal>
+                  </article>
+                ) : null
+              )}
+            </div>
+          </ScrollReveal>
         </div>
       </section>
 
@@ -911,11 +984,19 @@ export function HomePage() {
             </div>
 
             {/* 3-Card Events Carousel (NO Tab Bar, NO Time Counter) */}
+            {cityEvents.length === 0 ? (
+              <div className="bp-card rounded-3xl p-8 text-center mt-4">
+                <p className="text-sm font-display font-bold text-[#1E2A5E]">No upcoming events in {selectedCity}</p>
+                <div className="mt-3">
+                  <Button size="sm" variant="primary" onClick={() => setSelectedCity('All Cities')}>Show All Cities</Button>
+                </div>
+              </div>
+            ) : (
             <div className="relative pt-3">
               <button
                 type="button"
                 onClick={() =>
-                  setEvtCarIdx((i) => (i - 1 + Math.max(events.length, 1)) % Math.max(events.length, 1))
+                  setEvtCarIdx((i) => (i - 1 + Math.max(cityEvents.length, 1)) % Math.max(cityEvents.length, 1))
                 }
                 aria-label="Previous events"
                 className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
@@ -925,7 +1006,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() =>
-                  setEvtCarIdx((i) => (i + 1) % Math.max(events.length, 1))
+                  setEvtCarIdx((i) => (i + 1) % Math.max(cityEvents.length, 1))
                 }
                 aria-label="Next events"
                 className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
@@ -935,114 +1016,114 @@ export function HomePage() {
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch overflow-hidden py-4 px-1">
                 <AnimatePresence mode="popLayout" initial={false}>
-                {[0, 1, 2].map((offset) => {
-                  const seqKey = evtCarIdx + offset;
-                  const ev = events[seqKey % events.length];
-                  if (!ev) return null;
-                  const isFeatured = offset === 1;
-                  const [dayOrMonth, secondPart] = ev.date.split(' ');
-                  const monthLabel = secondPart ? dayOrMonth : 'DEC';
-                  const dayLabel = secondPart || dayOrMonth || '20';
+                  {Array.from({ length: Math.min(3, cityEvents.length) }).map((_, offset) => {
+                    const seqKey = evtCarIdx + offset;
+                    const ev = cityEvents[seqKey % cityEvents.length];
+                    if (!ev) return null;
+                    const isFeatured = offset === 1;
+                    const [dayOrMonth, secondPart] = ev.date.split(' ');
+                    const monthLabel = secondPart ? dayOrMonth : 'DEC';
+                    const dayLabel = secondPart || dayOrMonth || '20';
 
-                  return (
-                    <motion.div
-                      key={seqKey}
-                      layout
-                      initial={{ opacity: 0, x: 48 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -48 }}
-                      transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-                      className={`h-full relative ${isFeatured ? 'lg:scale-[1.03] z-20' : 'z-10'}`}
-                    >
-                    <Tilt3DCard className="h-full relative">
-                      {isFeatured && (
-                        <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-1 text-[11px] font-display font-bold shadow-[0_8px_20px_rgba(244,119,33,0.4)] whitespace-nowrap">
-                          <span>Featured Event</span>
-                        </div>
-                      )}
-
-                      <article
-                        className={`h-full rounded-[24px] bg-white/96 backdrop-blur-xl p-3.5 flex flex-col justify-between transition-all ${
-                          isFeatured
-                            ? 'ring-2 ring-[#FF9B42] shadow-[0_26px_60px_-12px_rgba(244,119,33,0.3)]'
-                            : 'border border-white shadow-[0_20px_48px_-14px_rgba(23,45,104,0.16)]'
-                        }`}
+                    return (
+                      <motion.div
+                        key={seqKey}
+                        layout
+                        initial={{ opacity: 0, x: 48 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -48 }}
+                        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+                        className={`h-full relative ${isFeatured ? 'lg:scale-[1.03] z-20' : 'z-10'}`}
                       >
-                        <div>
-                          <div className="relative h-44 sm:h-48 rounded-[18px] overflow-hidden group">
-                            <SafeImage
-                              src={ev.image}
-                              alt={ev.title}
-                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-[#172D68]/55 via-transparent to-[#172D68]/20" />
+                        <Tilt3DCard className="h-full relative">
+                          {isFeatured && (
+                            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-1 text-[11px] font-display font-bold shadow-[0_8px_20px_rgba(244,119,33,0.4)] whitespace-nowrap">
+                              <span>Featured Event</span>
+                            </div>
+                          )}
 
-                            <div className="absolute top-3 left-3 rounded-xl bg-white/95 backdrop-blur-md px-2.5 py-1.5 text-center shadow-md border border-white min-w-[46px]">
-                              <p className="text-[9px] font-display font-extrabold text-[#F47721] uppercase leading-none">
-                                {monthLabel}
-                              </p>
-                              <p className="text-lg font-display font-extrabold text-[#172D68] leading-tight">
-                                {dayLabel}
-                              </p>
+                          <article
+                            className={`h-full rounded-[24px] bg-white/96 backdrop-blur-xl p-3.5 flex flex-col justify-between transition-all ${isFeatured
+                                ? 'ring-2 ring-[#FF9B42] shadow-[0_26px_60px_-12px_rgba(244,119,33,0.3)]'
+                                : 'border border-white shadow-[0_20px_48px_-14px_rgba(23,45,104,0.16)]'
+                              }`}
+                          >
+                            <div>
+                              <div className="relative h-44 sm:h-48 rounded-[18px] overflow-hidden group">
+                                <SafeImage
+                                  src={ev.image}
+                                  alt={ev.title}
+                                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-[#172D68]/55 via-transparent to-[#172D68]/20" />
+
+                                <div className="absolute top-3 left-3 rounded-xl bg-white/95 backdrop-blur-md px-2.5 py-1.5 text-center shadow-md border border-white min-w-[46px]">
+                                  <p className="text-[9px] font-display font-extrabold text-[#F47721] uppercase leading-none">
+                                    {monthLabel}
+                                  </p>
+                                  <p className="text-lg font-display font-extrabold text-[#172D68] leading-tight">
+                                    {dayLabel}
+                                  </p>
+                                </div>
+
+                                <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#172D68]/85 backdrop-blur-md text-white px-2.5 py-1 text-[10px] font-semibold shadow-sm">
+                                  <MapPin className="w-3 h-3 text-[#FF9B42]" />
+                                  <span>{ev.city}</span>
+                                </span>
+
+                                <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-md text-[#172D68] px-3 py-1 text-[10px] font-display font-bold shadow-md">
+                                  <Users className="w-3 h-3 text-[#F47721]" />
+                                  <span>{ev.interestedCount}+ Attendees</span>
+                                </span>
+                              </div>
+
+                              <div className="px-1.5 pt-3.5">
+                                <h3 className="text-base sm:text-lg font-display font-extrabold text-[#172D68] leading-snug line-clamp-1">
+                                  {ev.title}
+                                </h3>
+                                <p className="mt-1 text-xs text-[#5B6280] line-clamp-1">
+                                  {ev.description}
+                                </p>
+
+                                <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#5B6280]">
+                                  <span className="inline-flex items-center gap-1">
+                                    <Clock className="w-3.5 h-3.5 text-[#F47721]" />
+                                    <span>{ev.time}</span>
+                                  </span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <MapPin className="w-3.5 h-3.5 text-[#F47721]" />
+                                    <span>{ev.city}</span>
+                                  </span>
+                                </div>
+                              </div>
                             </div>
 
-                            <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#172D68]/85 backdrop-blur-md text-white px-2.5 py-1 text-[10px] font-semibold shadow-sm">
-                              <MapPin className="w-3 h-3 text-[#FF9B42]" />
-                              <span>{ev.city}</span>
-                            </span>
+                            <div className="mt-4 pt-3 border-t border-[#EFE5D8] px-1.5 flex items-center justify-between gap-2">
+                              <Link
+                                to="/events"
+                                className="bp-btn-sheen inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-2 text-xs font-display font-bold shadow-[0_8px_18px_rgba(244,119,33,0.3)] hover:brightness-105 transition-all"
+                              >
+                                <span>{isFeatured ? 'Book Your Pass' : 'Register Now'}</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </Link>
 
-                            <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-md text-[#172D68] px-3 py-1 text-[10px] font-display font-bold shadow-md">
-                              <Users className="w-3 h-3 text-[#F47721]" />
-                              <span>{ev.interestedCount}+ Attendees</span>
-                            </span>
-                          </div>
-
-                          <div className="px-1.5 pt-3.5">
-                            <h3 className="text-base sm:text-lg font-display font-extrabold text-[#172D68] leading-snug line-clamp-1">
-                              {ev.title}
-                            </h3>
-                            <p className="mt-1 text-xs text-[#5B6280] line-clamp-1">
-                              {ev.description}
-                            </p>
-
-                            <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#5B6280]">
-                              <span className="inline-flex items-center gap-1">
-                                <Clock className="w-3.5 h-3.5 text-[#F47721]" />
-                                <span>{ev.time}</span>
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <MapPin className="w-3.5 h-3.5 text-[#F47721]" />
-                                <span>{ev.city}</span>
-                              </span>
+                              <Link
+                                to="/events"
+                                className="inline-flex items-center gap-1 text-xs font-display font-bold text-[#172D68] hover:text-[#F47721] transition-colors"
+                              >
+                                <span>View Details</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </Link>
                             </div>
-                          </div>
-                        </div>
-
-                        <div className="mt-4 pt-3 border-t border-[#EFE5D8] px-1.5 flex items-center justify-between gap-2">
-                          <Link
-                            to="/events"
-                            className="bp-btn-sheen inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-2 text-xs font-display font-bold shadow-[0_8px_18px_rgba(244,119,33,0.3)] hover:brightness-105 transition-all"
-                          >
-                            <span>{isFeatured ? 'Book Your Pass' : 'Register Now'}</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </Link>
-
-                          <Link
-                            to="/events"
-                            className="inline-flex items-center gap-1 text-xs font-display font-bold text-[#172D68] hover:text-[#F47721] transition-colors"
-                          >
-                            <span>View Details</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </Link>
-                        </div>
-                      </article>
-                    </Tilt3DCard>
-                    </motion.div>
-                  );
-                })}
+                          </article>
+                        </Tilt3DCard>
+                      </motion.div>
+                    );
+                  })}
                 </AnimatePresence>
               </div>
             </div>
+            )}
 
             {/* Carousel Dots + View All Events Button */}
             <div className="flex flex-col items-center gap-3 pt-1">
@@ -1053,9 +1134,8 @@ export function HomePage() {
                     type="button"
                     onClick={() => setEvtCarIdx(dot % Math.max(events.length, 1))}
                     aria-label={`Event slide ${dot + 1}`}
-                    className={`h-2 rounded-full transition-all cursor-pointer ${
-                      evtCarIdx % 3 === dot ? 'w-6 bg-[#F47721]' : 'w-2 bg-[#B8C4E0] hover:bg-[#8FA2CC]'
-                    }`}
+                    className={`h-2 rounded-full transition-all cursor-pointer ${evtCarIdx % 3 === dot ? 'w-6 bg-[#F47721]' : 'w-2 bg-[#B8C4E0] hover:bg-[#8FA2CC]'
+                      }`}
                   />
                 ))}
               </div>
@@ -1201,11 +1281,19 @@ export function HomePage() {
             </form>
 
             {/* 3-Card Jobs Carousel (Moves One-by-One, NO Tab Bar) */}
+            {cityJobs.length === 0 ? (
+              <div className="bp-card rounded-3xl p-8 text-center mt-4">
+                <p className="text-sm font-display font-bold text-[#1E2A5E]">No open jobs in {selectedCity}</p>
+                <div className="mt-3">
+                  <Button size="sm" variant="primary" onClick={() => setSelectedCity('All Cities')}>Show All Cities</Button>
+                </div>
+              </div>
+            ) : (
             <div className="relative pt-3">
               <button
                 type="button"
                 onClick={() =>
-                  setJobCarIdx((i) => (i - 1 + Math.max(jobs.length, 1)) % Math.max(jobs.length, 1))
+                  setJobCarIdx((i) => (i - 1 + Math.max(cityJobs.length, 1)) % Math.max(cityJobs.length, 1))
                 }
                 aria-label="Previous jobs"
                 className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
@@ -1215,7 +1303,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() =>
-                  setJobCarIdx((i) => (i + 1) % Math.max(jobs.length, 1))
+                  setJobCarIdx((i) => (i + 1) % Math.max(cityJobs.length, 1))
                 }
                 aria-label="Next jobs"
                 className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
@@ -1223,11 +1311,11 @@ export function HomePage() {
                 <ChevronRight className="w-5 h-5" />
               </button>
 
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch overflow-hidden py-4 px-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch overflow-hidden py-4 px-1">
                 <AnimatePresence mode="popLayout" initial={false}>
-                  {[0, 1, 2].map((offset) => {
+                  {Array.from({ length: Math.min(4, cityJobs.length) }).map((_, offset) => {
                     const seqKey = jobCarIdx + offset;
-                    const job = jobs[seqKey % jobs.length];
+                    const job = cityJobs[seqKey % cityJobs.length];
                     if (!job) return null;
                     const isPopular = offset === 1;
                     const isFeatured = offset === 0;
@@ -1250,11 +1338,10 @@ export function HomePage() {
                           )}
 
                           <article
-                            className={`relative overflow-hidden h-full rounded-[24px] bg-white/96 backdrop-blur-xl p-5 flex flex-col justify-between transition-all ${
-                              isPopular
+                            className={`relative overflow-hidden h-full rounded-[24px] bg-white/96 backdrop-blur-xl p-5 flex flex-col justify-between transition-all ${isPopular
                                 ? 'ring-2 ring-[#FF9B42] shadow-[0_26px_60px_-12px_rgba(244,119,33,0.28)]'
                                 : 'border border-white shadow-[0_18px_44px_-14px_rgba(23,45,104,0.14)]'
-                            }`}
+                              }`}
                           >
                             <div
                               aria-hidden="true"
@@ -1330,6 +1417,7 @@ export function HomePage() {
                 </AnimatePresence>
               </div>
             </div>
+            )}
 
             {/* Bottom Deep-Navy Stats & Post a Job Banner */}
             <div className="relative overflow-hidden rounded-[22px] bg-gradient-to-r from-[#122254] via-[#172D68] to-[#203C85] border border-[#2C4BA0]/50 shadow-[0_20px_50px_rgba(23,45,104,0.28)] px-6 py-4 sm:px-8 sm:py-5 flex flex-col lg:flex-row items-center justify-between gap-5 text-white">
@@ -1439,9 +1527,8 @@ export function HomePage() {
                       key={tab.id}
                       type="button"
                       onClick={() => setHowMode(tab.id)}
-                      className={`relative z-10 inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                        active ? 'text-[#E25A1D]' : 'text-[#5B6280] hover:text-[#13204F]'
-                      }`}
+                      className={`relative z-10 inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full text-xs font-bold transition-colors cursor-pointer ${active ? 'text-[#E25A1D]' : 'text-[#5B6280] hover:text-[#13204F]'
+                        }`}
                     >
                       {active && (
                         <motion.span
@@ -1470,65 +1557,65 @@ export function HomePage() {
               >
                 {(howMode === 'user'
                   ? [
-                      {
-                        step: '01' as const,
-                        title: 'Pick your city',
-                        desc: 'Choose Ahmedabad, Vadodara, Calangute, Nicobar, or let BizPot detect your neighborhood.',
-                        cta: 'Get Started',
-                        to: '/listings',
-                      },
-                      {
-                        step: '02' as const,
-                        title: 'Compare verified spots',
-                        desc: 'Read 100% open customer reviews, check real working hours, and compare up to 3 listings.',
-                        cta: 'Explore',
-                        to: '/categories',
-                      },
-                      {
-                        step: '03' as const,
-                        title: 'Inquire or apply directly',
-                        desc: 'Sign in once to unlock direct WhatsApp, send service inquiries, or apply for local jobs.',
-                        cta: 'Apply Now',
-                        to: '/jobs',
-                      },
-                      {
-                        step: '04' as const,
-                        title: 'Save & share reviews',
-                        desc: 'Bookmark your favorite makers, set search alerts, and help neighbors with honest feedback.',
-                        cta: 'Start Growing',
-                        to: '/bookmarks',
-                      },
-                    ]
+                    {
+                      step: '01' as const,
+                      title: 'Pick your city',
+                      desc: 'Choose Ahmedabad, Vadodara, Calangute, Nicobar, or let BizPot detect your neighborhood.',
+                      cta: 'Get Started',
+                      to: '/listings',
+                    },
+                    {
+                      step: '02' as const,
+                      title: 'Compare verified spots',
+                      desc: 'Read 100% open customer reviews, check real working hours, and compare up to 3 listings.',
+                      cta: 'Explore',
+                      to: '/categories',
+                    },
+                    {
+                      step: '03' as const,
+                      title: 'Inquire or apply directly',
+                      desc: 'Sign in once to unlock direct WhatsApp, send service inquiries, or apply for local jobs.',
+                      cta: 'Apply Now',
+                      to: '/jobs',
+                    },
+                    {
+                      step: '04' as const,
+                      title: 'Save & share reviews',
+                      desc: 'Bookmark your favorite makers, set search alerts, and help neighbors with honest feedback.',
+                      cta: 'Start Growing',
+                      to: '/bookmarks',
+                    },
+                  ]
                   : [
-                      {
-                        step: '01' as const,
-                        title: 'Create your free profile',
-                        desc: 'Register as a Vendor, add your story, gallery, working hours, amenities, and brochure.',
-                        cta: 'Get Started',
-                        to: '/register?type=vendor',
-                      },
-                      {
-                        step: '02' as const,
-                        title: 'Publish services & store',
-                        desc: 'List services with INR pricing, products with offers, open jobs, and local events.',
-                        cta: 'Explore',
-                        to: '/add-listing',
-                      },
-                      {
-                        step: '03' as const,
-                        title: 'Receive warm local leads',
-                        desc: 'Get instant inquiry and job application notifications directly in your Vendor Dashboard.',
-                        cta: 'Open Portal',
-                        to: '/vendor',
-                      },
-                      {
-                        step: '04' as const,
-                        title: 'Upgrade to grow faster',
-                        desc: 'Activate Gold or Platinum to unlock full customer contacts, verified badge, and spotlight placement.',
-                        cta: 'Start Growing',
-                        to: '/pricing',
-                      },
-                    ]
+                    {
+                      step: '01' as const,
+                      title: 'Create your free profile',
+                      desc: 'Register as a Vendor, add your story, gallery, working hours, amenities, and brochure.',
+                      cta: 'Get Started',
+                      to: '/register?type=vendor',
+                    },
+                    {
+                      step: '02' as const,
+                      title: 'Publish services & store',
+                      desc: 'List services with INR pricing, products with offers, open jobs, and local events.',
+                      cta: 'Explore',
+                      to: '/add-listing',
+                    },
+                    {
+                      step: '03' as const,
+                      title: 'Receive warm local leads',
+                      desc: 'Get instant inquiry and job application notifications directly in your Vendor Dashboard.',
+                      cta: 'Open Portal',
+                      to: '/vendor',
+                    },
+                    {
+                      step: '04' as const,
+                      title: 'Upgrade to grow faster',
+                      desc: 'Activate Gold or Platinum to unlock full customer contacts, verified badge, and spotlight placement.',
+                      cta: 'Start Growing',
+                      to: '/pricing',
+                    },
+                  ]
                 ).map((s, idx) => (
                   <div key={s.step} className="relative flex flex-col">
                     {/* Glowing > Connector Arrow Between Cards (Desktop) */}
@@ -1602,90 +1689,90 @@ export function HomePage() {
 
       {/* 8. ANIMATED STATS COUNTER BAND */}
       <section className="relative overflow-hidden py-10 sm:py-12">
-        <div className="w-[95%] mx-auto">
+        <ScrollReveal direction="scale" className="w-[95%] mx-auto">
           <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-r from-[#FFFCF7] via-[#FFF9F0] to-[#FFF0DF]/75 border border-[#EBE4DA] shadow-[0_14px_40px_rgba(23,45,104,0.06)] p-8 sm:p-10 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
             <FloatingGradientOrbs tone="warm" />
             <SectionGlow color="orange" position="center" />
             <div aria-hidden="true" className="bp-light-sweep pointer-events-none absolute inset-y-0 -left-1/2 w-1/2" />
-          <div>
-            <p className="text-3xl sm:text-4xl font-display font-extrabold text-[#1E2A5E]">
-              <AnimatedCounter target={2480} suffix="+" />
-            </p>
-            <p className="text-xs font-semibold text-[#5B6280] mt-1">Verified Indian Vendors</p>
+            <div>
+              <p className="text-3xl sm:text-4xl font-display font-extrabold text-[#1E2A5E]">
+                <AnimatedCounter target={2480} suffix="+" />
+              </p>
+              <p className="text-xs font-semibold text-[#5B6280] mt-1">Verified Indian Vendors</p>
+            </div>
+            <div>
+              <p className="text-3xl sm:text-4xl font-display font-extrabold text-[#E2682B]">
+                <AnimatedCounter target={38} suffix="+" />
+              </p>
+              <p className="text-xs font-semibold text-[#5B6280] mt-1">Cities &amp; Towns Covered</p>
+            </div>
+            <div>
+              <p className="text-3xl sm:text-4xl font-display font-extrabold text-[#3E9B6B]">
+                <AnimatedCounter target={18400} suffix="+" />
+              </p>
+              <p className="text-xs font-semibold text-[#5B6280] mt-1">Real Neighbor Reviews</p>
+            </div>
+            <div>
+              <p className="text-3xl sm:text-4xl font-display font-extrabold text-[#C87A0B]">
+                <AnimatedCounter target={42900} suffix="+" />
+              </p>
+              <p className="text-xs font-semibold text-[#5B6280] mt-1">Inquiries &amp; Hires Facilitated</p>
+            </div>
           </div>
-          <div>
-            <p className="text-3xl sm:text-4xl font-display font-extrabold text-[#E2682B]">
-              <AnimatedCounter target={38} suffix="+" />
-            </p>
-            <p className="text-xs font-semibold text-[#5B6280] mt-1">Cities &amp; Towns Covered</p>
-          </div>
-          <div>
-            <p className="text-3xl sm:text-4xl font-display font-extrabold text-[#3E9B6B]">
-              <AnimatedCounter target={18400} suffix="+" />
-            </p>
-            <p className="text-xs font-semibold text-[#5B6280] mt-1">Real Neighbor Reviews</p>
-          </div>
-          <div>
-            <p className="text-3xl sm:text-4xl font-display font-extrabold text-[#C87A0B]">
-              <AnimatedCounter target={42900} suffix="+" />
-            </p>
-            <p className="text-xs font-semibold text-[#5B6280] mt-1">Inquiries &amp; Hires Facilitated</p>
-          </div>
-          </div>
-        </div>
+        </ScrollReveal>
       </section>
 
       {/* 9. BUILT FOR VENDORS AND SHOPPERS ALIKE */}
       <section className="relative overflow-hidden py-12 sm:py-14">
         <AmbientBackground orbTone="navy" particles="navy" />
         <div className="relative z-10 w-[95%] mx-auto">
-        <ScrollReveal>
-          <div className="text-center max-w-2xl mx-auto mb-10">
-            <p className="text-xs font-semibold text-[#E2682B]">Why neighborhoods trust BizPot</p>
-            <h2 className="mt-1 text-2xl sm:text-3xl font-display font-bold text-[#1E2A5E]">
-              Built for vendors and shoppers alike
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[
-              {
-                icon: ShieldCheck,
-                tint: '#ECF8F1',
-                color: '#3E9B6B',
-                title: 'Verified vendors',
-                desc: 'Every featured business passes address, ownership, and phone verification so you inquire with total confidence.',
-              },
-              {
-                icon: Filter,
-                tint: '#FFF0E6',
-                color: '#E2682B',
-                title: 'Blazing fast smart filters',
-                desc: 'Filter by neighborhood city, minimum rating, open status, verified badge, distance, and compare up to 3 listings instantly.',
-              },
-              {
-                icon: Star,
-                tint: '#FDF4DC',
-                color: '#C87A0B',
-                title: 'Real reviews',
-                desc: 'Every single review from local customers is open to read — even before you create an account — with direct vendor replies.',
-              },
-            ].map((feat) => {
-              const Icon = feat.icon;
-              return (
-                <div key={feat.title} className="bp-card bp-card-hover rounded-[24px] p-7">
-                  <div
-                    style={{ backgroundColor: feat.tint, color: feat.color }}
-                    className="w-12 h-12 rounded-2xl flex items-center justify-center mb-5"
-                  >
-                    <Icon className="w-6 h-6" />
+          <ScrollReveal>
+            <div className="text-center max-w-2xl mx-auto mb-10">
+              <p className="text-xs font-semibold text-[#E2682B]">Why neighborhoods trust BizPot</p>
+              <h2 className="mt-1 text-2xl sm:text-3xl font-display font-bold text-[#1E2A5E]">
+                Built for vendors and shoppers alike
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[
+                {
+                  icon: ShieldCheck,
+                  tint: '#ECF8F1',
+                  color: '#3E9B6B',
+                  title: 'Verified vendors',
+                  desc: 'Every featured business passes address, ownership, and phone verification so you inquire with total confidence.',
+                },
+                {
+                  icon: Filter,
+                  tint: '#FFF0E6',
+                  color: '#E2682B',
+                  title: 'Blazing fast smart filters',
+                  desc: 'Filter by neighborhood city, minimum rating, open status, verified badge, distance, and compare up to 3 listings instantly.',
+                },
+                {
+                  icon: Star,
+                  tint: '#FDF4DC',
+                  color: '#C87A0B',
+                  title: 'Real reviews',
+                  desc: 'Every single review from local customers is open to read — even before you create an account — with direct vendor replies.',
+                },
+              ].map((feat) => {
+                const Icon = feat.icon;
+                return (
+                  <div key={feat.title} className="bp-card bp-card-hover rounded-[24px] p-7">
+                    <div
+                      style={{ backgroundColor: feat.tint, color: feat.color }}
+                      className="w-12 h-12 rounded-2xl flex items-center justify-center mb-5"
+                    >
+                      <Icon className="w-6 h-6" />
+                    </div>
+                    <h3 className="text-lg font-display font-bold text-[#1E2A5E]">{feat.title}</h3>
+                    <p className="mt-2 text-sm text-[#5B6280] leading-relaxed">{feat.desc}</p>
                   </div>
-                  <h3 className="text-lg font-display font-bold text-[#1E2A5E]">{feat.title}</h3>
-                  <p className="mt-2 text-sm text-[#5B6280] leading-relaxed">{feat.desc}</p>
-                </div>
-              );
-            })}
-          </div>
-        </ScrollReveal>
+                );
+              })}
+            </div>
+          </ScrollReveal>
         </div>
       </section>
 
@@ -1710,9 +1797,8 @@ export function HomePage() {
               {plans.filter((p) => p.status === 'active').slice(0, 3).map((plan) => (
                 <div
                   key={plan.id}
-                  className={`rounded-[24px] p-6 bg-white flex flex-col justify-between ${
-                    plan.isPopular ? 'bp-gradient-border shadow-xl' : 'border border-[#EBE4DA] shadow-sm'
-                  }`}
+                  className={`rounded-[24px] p-6 bg-white flex flex-col justify-between ${plan.isPopular ? 'bp-gradient-border shadow-xl' : 'border border-[#EBE4DA] shadow-sm'
+                    }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
@@ -1755,172 +1841,176 @@ export function HomePage() {
         <FloatingGradientOrbs tone="peach" />
         <BackgroundParticles variant="warm" count={4} />
         <div className="relative z-10 w-[95%] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10">
-        {/* Testimonials */}
-        <div className="lg:col-span-6">
-          <p className="text-xs font-semibold text-[#E2682B]">Community stories</p>
-          <h2 className="mt-1 text-2xl font-display font-bold text-[#1E2A5E]">
-            Loved by local owners &amp; residents
-          </h2>
-          <div className="mt-6 bp-card rounded-[24px] p-7 bg-gradient-to-br from-white to-[#FFF3E6]/40">
-            <div className="flex items-center gap-1 mb-4">
-              {Array.from({ length: INITIAL_TESTIMONIALS[testiIdx].rating }).map((_, i) => (
-                <Star key={i} className="w-4 h-4 fill-[#F2B33D] text-[#F2B33D]" />
-              ))}
-            </div>
-            <blockquote className="text-base text-[#1B2140] leading-relaxed font-medium">
-              “{INITIAL_TESTIMONIALS[testiIdx].quote}”
-            </blockquote>
-            <p className="mt-3 text-xs font-semibold text-[#3E9B6B]">
-              Outcome: {INITIAL_TESTIMONIALS[testiIdx].outcome}
-            </p>
-            <div className="mt-6 pt-5 border-t border-[#EBE4DA] flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#1E2A5E] text-white font-display font-bold text-sm flex items-center justify-center">
-                  {INITIAL_TESTIMONIALS[testiIdx].initials}
-                </div>
-                <div>
-                  <p className="text-sm font-display font-bold text-[#1E2A5E]">
-                    {INITIAL_TESTIMONIALS[testiIdx].name}
-                  </p>
-                  <p className="text-xs text-[#5B6280]">
-                    {INITIAL_TESTIMONIALS[testiIdx].role}, {INITIAL_TESTIMONIALS[testiIdx].organization} · {INITIAL_TESTIMONIALS[testiIdx].city}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setTestiIdx((i) => (i - 1 + INITIAL_TESTIMONIALS.length) % INITIAL_TESTIMONIALS.length)}
-                  aria-label="Previous testimonial"
-                  className="w-9 h-9 rounded-xl bg-white border border-[#EBE4DA] flex items-center justify-center hover:border-[#E2682B] cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTestiIdx((i) => (i + 1) % INITIAL_TESTIMONIALS.length)}
-                  aria-label="Next testimonial"
-                  className="w-9 h-9 rounded-xl bg-white border border-[#EBE4DA] flex items-center justify-center hover:border-[#E2682B] cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* FAQ Accordion */}
-        <div className="lg:col-span-6">
-          <div className="flex items-end justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-[#E2682B]">Quick answers</p>
-              <h2 className="mt-1 text-2xl font-display font-bold text-[#1E2A5E]">
-                Frequently asked questions
-              </h2>
-            </div>
-            <Link to="/faq" className="text-xs font-semibold text-[#E2682B] hover:underline">
-              All FAQs &rarr;
-            </Link>
-          </div>
-          <div className="mt-6 space-y-3">
-            {faqs.slice(0, 4).map((f) => {
-              const isOpen = openFaq === f.id;
+          {/* Testimonials */}
+          <ScrollReveal direction="right" className="lg:col-span-6">
+            <p className="text-xs font-semibold text-[#E2682B]">Community stories</p>
+            <h2 className="mt-1 text-2xl font-display font-bold text-[#1E2A5E]">
+              Loved by local owners &amp; residents
+            </h2>
+            {testimonials.length > 0 && (() => {
+              const activeTesti = testimonials[testiIdx % testimonials.length];
               return (
-                <div key={f.id} className="bp-card rounded-2xl overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaq(isOpen ? null : f.id)}
-                    aria-expanded={isOpen}
-                    className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left cursor-pointer"
-                  >
-                    <span className="text-sm font-display font-bold text-[#1E2A5E]">{f.question}</span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-[#E2682B] shrink-0 transition-transform ${
-                        isOpen ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
-                  {isOpen && (
-                    <div className="px-5 pb-4 text-xs text-[#5B6280] leading-relaxed border-t border-[#EBE4DA]/70 pt-3">
-                      {f.answer}
+                <div className="mt-6 bp-card rounded-[24px] p-7 bg-gradient-to-br from-white to-[#FFF3E6]/40">
+                  <div className="flex items-center gap-1 mb-4">
+                    {Array.from({ length: activeTesti.rating }).map((_, i) => (
+                      <Star key={i} className="w-4 h-4 fill-[#F2B33D] text-[#F2B33D]" />
+                    ))}
+                  </div>
+                  <blockquote className="text-base text-[#1B2140] leading-relaxed font-medium">
+                    “{activeTesti.quote}”
+                  </blockquote>
+                  <p className="mt-3 text-xs font-semibold text-[#3E9B6B]">
+                    Outcome: {activeTesti.outcome}
+                  </p>
+                  <div className="mt-6 pt-5 border-t border-[#EBE4DA] flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-2xl bg-[#1E2A5E] text-white font-display font-bold text-sm flex items-center justify-center">
+                        {activeTesti.initials}
+                      </div>
+                      <div>
+                        <p className="text-sm font-display font-bold text-[#1E2A5E]">
+                          {activeTesti.name}
+                        </p>
+                        <p className="text-xs text-[#5B6280]">
+                          {activeTesti.role}, {activeTesti.organization} · {activeTesti.city}
+                        </p>
+                      </div>
                     </div>
-                  )}
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setTestiIdx((i) => (i - 1 + testimonials.length) % testimonials.length)}
+                        aria-label="Previous testimonial"
+                        className="w-9 h-9 rounded-xl bg-white border border-[#EBE4DA] flex items-center justify-center hover:border-[#E2682B] cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTestiIdx((i) => (i + 1) % testimonials.length)}
+                        aria-label="Next testimonial"
+                        className="w-9 h-9 rounded-xl bg-white border border-[#EBE4DA] flex items-center justify-center hover:border-[#E2682B] cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               );
-            })}
-          </div>
-        </div>
+            })()}
+          </ScrollReveal>
+
+          {/* FAQ Accordion */}
+          <ScrollReveal direction="left" delay={0.1} className="lg:col-span-6">
+            <div className="flex items-end justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-[#E2682B]">Quick answers</p>
+                <h2 className="mt-1 text-2xl font-display font-bold text-[#1E2A5E]">
+                  Frequently asked questions
+                </h2>
+              </div>
+              <Link to="/faq" className="text-xs font-semibold text-[#E2682B] hover:underline">
+                All FAQs &rarr;
+              </Link>
+            </div>
+            <div className="mt-6 space-y-3">
+              {faqs.slice(0, 4).map((f) => {
+                const isOpen = openFaq === f.id;
+                return (
+                  <div key={f.id} className="bp-card rounded-2xl overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaq(isOpen ? null : f.id)}
+                      aria-expanded={isOpen}
+                      className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <span className="text-sm font-display font-bold text-[#1E2A5E]">{f.question}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-[#E2682B] shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''
+                          }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-5 pb-4 text-xs text-[#5B6280] leading-relaxed border-t border-[#EBE4DA]/70 pt-3">
+                        {f.answer}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </ScrollReveal>
         </div>
       </section>
 
       {/* 12. APP / NEWSLETTER BAND & BIG VENDOR CTA */}
       <section className="relative overflow-hidden pt-6 pb-4">
-        <div className="w-[95%] mx-auto space-y-6">
+        <ScrollReveal direction="up" className="w-[95%] mx-auto space-y-6">
           {/* Newsletter Band */}
           <div className="relative overflow-hidden rounded-[24px] bg-[#EEF2FC]/90 border border-[#172D68]/10 p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
             <FloatingGradientOrbs tone="lavender" />
             <div className="relative z-10">
-            <h3 className="text-lg font-display font-bold text-[#1E2A5E]">
-              Get the weekly {selectedCity} neighborhood pulse
-            </h3>
-            <p className="text-xs text-[#5B6280] mt-1">
-              Curated new store openings, weekend deals, and local hiring alerts — zero spam.
-            </p>
+              <h3 className="text-lg font-display font-bold text-[#1E2A5E]">
+                Get the weekly {selectedCity} neighborhood pulse
+              </h3>
+              <p className="text-xs text-[#5B6280] mt-1">
+                Curated new store openings, weekend deals, and local hiring alerts — zero spam.
+              </p>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!nlEmail.includes('@')) {
+                  addToast('Enter a valid email address', undefined, 'warning');
+                  return;
+                }
+                setNlEmail('');
+                addToast('You are on the list!', `Weekly ${selectedCity} highlights subscribed.`, 'success');
+              }}
+              className="relative z-10 flex w-full md:w-auto gap-2"
+            >
+              <input
+                type="email"
+                value={nlEmail}
+                onChange={(e) => setNlEmail(e.target.value)}
+                placeholder="name@email.in"
+                aria-label="Email for weekly pulse"
+                className="flex-1 md:w-64 min-h-[44px] px-4 rounded-2xl bg-white border border-[#EBE4DA] text-sm outline-none focus:border-[#E2682B]"
+              />
+              <Button type="submit" variant="navy">
+                Join free
+              </Button>
+            </form>
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!nlEmail.includes('@')) {
-                addToast('Enter a valid email address', undefined, 'warning');
-                return;
-              }
-              setNlEmail('');
-              addToast('You are on the list!', `Weekly ${selectedCity} highlights subscribed.`, 'success');
-            }}
-            className="relative z-10 flex w-full md:w-auto gap-2"
-          >
-            <input
-              type="email"
-              value={nlEmail}
-              onChange={(e) => setNlEmail(e.target.value)}
-              placeholder="name@email.in"
-              aria-label="Email for weekly pulse"
-              className="flex-1 md:w-64 min-h-[44px] px-4 rounded-2xl bg-white border border-[#EBE4DA] text-sm outline-none focus:border-[#E2682B]"
-            />
-            <Button type="submit" variant="navy">
-              Join free
-            </Button>
-          </form>
-        </div>
 
-        {/* Big Navy-to-Royal-Blue Vendor CTA */}
-        <div className="rounded-[28px] border border-[#203C85]/40 p-8 sm:p-12 text-center shadow-[0_24px_60px_rgba(23,45,104,0.22)] relative overflow-hidden">
-          <AnimatedMeshBackground variant="cta-navy" withSweep />
-          <FloatingGradientOrbs tone="cta" />
-          <BackgroundParticles variant="sparkles" count={6} />
-          <div className="relative z-10 max-w-2xl mx-auto">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF9B42]">
-              <Store className="w-4 h-4" />
-              For Indian local businesses &amp; makers
-            </span>
-            <h2 className="mt-3 text-3xl sm:text-4xl font-display font-extrabold text-white">
-              Put your vendor on the map. Get started - it&apos;s free
-            </h2>
-            <p className="mt-3 text-sm sm:text-base text-white/80">
-              Showcase your business, services, products, jobs, and neighborhood events to thousands of ready-to-buy local customers.
-            </p>
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-              <Button variant="primary" size="lg" onClick={() => navigate('/register?type=vendor')}>
-                <span>List your business free</span>
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-              <Button variant="secondary" size="lg" onClick={() => navigate('/pricing')}>
-                See pricing
-              </Button>
+          {/* Big Navy-to-Royal-Blue Vendor CTA */}
+          <div className="rounded-[28px] border border-[#203C85]/40 p-8 sm:p-12 text-center shadow-[0_24px_60px_rgba(23,45,104,0.22)] relative overflow-hidden">
+            <AnimatedMeshBackground variant="cta-navy" withSweep />
+            <FloatingGradientOrbs tone="cta" />
+            <BackgroundParticles variant="sparkles" count={6} />
+            <div className="relative z-10 max-w-2xl mx-auto">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF9B42]">
+                <Store className="w-4 h-4" />
+                For Indian local businesses &amp; makers
+              </span>
+              <h2 className="mt-3 text-3xl sm:text-4xl font-display font-extrabold text-white">
+                Put your vendor on the map. Get started - it&apos;s free
+              </h2>
+              <p className="mt-3 text-sm sm:text-base text-white/80">
+                Showcase your business, services, products, jobs, and neighborhood events to thousands of ready-to-buy local customers.
+              </p>
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+                <Button variant="primary" size="lg" onClick={() => navigate('/register?type=vendor')}>
+                  <span>List your business free</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+                <Button variant="secondary" size="lg" onClick={() => navigate('/pricing')}>
+                  See pricing
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-        </div>
+        </ScrollReveal>
       </section>
     </div>
   );

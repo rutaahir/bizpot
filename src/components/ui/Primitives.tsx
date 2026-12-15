@@ -381,7 +381,7 @@ export function Avatar({
       style={{ backgroundColor: color }}
       className={`${dim} rounded-2xl text-white font-display font-bold inline-flex items-center justify-center shrink-0 select-none shadow-sm`}
     >
-      {initials.slice(0, 2).toUpperCase()}
+      {(initials || 'BP').slice(0, 2).toUpperCase()}
     </div>
   );
 }

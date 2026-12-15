@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUp, Mail } from 'lucide-react';
 import { Facebook, Instagram, Twitter, Youtube } from '../ui/SocialIcons';
 import { BIZPOT_LOGO } from '../../data/media';
+import { apiPost } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { Button } from '../ui/Primitives';
 import {
@@ -11,17 +12,22 @@ import {
 } from '../motion/BackgroundSystem';
 
 export function Footer() {
-  const { addToast } = useApp();
+  const { addToast, siteSettings } = useApp();
   const [email, setEmail] = useState('');
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !email.includes('@')) {
       addToast('Enter a valid email', 'We will only send neighborhood highlights.', 'warning');
       return;
     }
-    setEmail('');
-    addToast('Subscribed to BizPot Digest!', 'Weekly offers, local openings, and events are on the way.', 'success');
+    try {
+      await apiPost('/cms/newsletter/', { email: email.trim() });
+      setEmail('');
+      addToast('Subscribed to BizPot Digest!', 'Weekly offers, local openings, and events are on the way.', 'success');
+    } catch (err: any) {
+      addToast('Subscription failed', err?.message || 'Please try again.', 'error');
+    }
   };
 
   return (
@@ -33,10 +39,10 @@ export function Footer() {
           {/* Brand Column */}
           <div className="lg:col-span-4 space-y-4">
             <Link to="/" className="inline-block">
-              <img src={BIZPOT_LOGO} alt="BizPot — Discover your neighborhood" className="h-14 sm:h-16 w-auto object-contain" />
+              <img src={BIZPOT_LOGO} alt="BizPot — One Platform, Endless Possibilities" className="h-16 sm:h-20 w-auto object-contain" />
             </Link>
             <p className="text-sm text-[#5B6280] leading-relaxed max-w-sm">
-              Discover your neighborhood — connecting residents across India with verified local businesses, trusted services, artisan stores, events, and career openings.
+              {siteSettings.footer_description || 'One Platform, Endless Possibilities — connecting residents across India with verified local businesses, trusted services, artisan stores, events, and career openings.'}
             </p>
             <div className="flex items-center gap-2.5 pt-1">
               {[

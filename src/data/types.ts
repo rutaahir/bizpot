@@ -51,6 +51,7 @@ export interface Listing {
   about: string;
   logoText: string;
   logoColor: string;
+  logoUrl?: string;
   coverImage: string;
   gallery: string[];
   videoUrl?: string;
@@ -138,6 +139,7 @@ export interface EventItem {
   price: number; // 0 = Free
   description: string;
   image: string;
+  images?: string[];
   interestedCount: number;
   status: 'upcoming' | 'featured' | 'past';
 }
@@ -350,6 +352,7 @@ export interface NotificationItem {
   read: boolean;
   type: 'inquiry' | 'job' | 'review' | 'system' | 'plan';
   audience: 'user' | 'vendor' | 'admin' | 'all';
+  userId?: string;
 }
 
 export interface CmsPageContent {
@@ -377,4 +380,49 @@ export interface TestimonialItem {
   quote: string;
   outcome: string;
   initials: string;
+}
+
+export interface SiteSettings {
+  site_name: string;
+  tagline: string;
+  logo_url: string;
+  favicon_url: string;
+  support_email: string;
+  support_phone: string;
+  office_address: string;
+  footer_description: string;
+  copyright_text: string;
+  seo_title: string;
+  seo_description: string;
+  seo_keywords: string;
+  theme_primary_color: string;
+  theme_secondary_color: string;
+  theme_accent_color: string;
+  navbar_items: { label: string; to: string }[];
+  footer_links: Record<string, any>;
+  social_links: Record<string, string>;
+  maintenance_mode: boolean;
+  allow_registration: boolean;
+  auto_approve_listings: boolean;
+  extra_config: Record<string, any>;
+}
+
+export interface AnalyticsSeriesPoint {
+  month: string;
+  listings?: number;
+  users?: number;
+  revenue?: number;
+  views?: number;
+  leads?: number;
+}
+
+export interface ContactSubmissionItem {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  subject: string;
+  message: string;
+  status: string;
+  created_at: string;
 }

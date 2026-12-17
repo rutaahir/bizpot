@@ -400,11 +400,14 @@ export function LockBlurOverlay({
 }) {
   if (!locked) return <>{children}</>;
   return (
-    <div className="relative overflow-hidden rounded-[20px]">
-      <div className="blur-[6px] select-none pointer-events-none opacity-65" aria-hidden="true">
+    <div className="relative grid overflow-hidden rounded-[20px]">
+      <div
+        className="col-start-1 row-start-1 blur-[6px] select-none pointer-events-none opacity-65 min-h-full"
+        aria-hidden="true"
+      >
         {children}
       </div>
-      <div className="absolute inset-0 bg-[#FFFBF6]/75 backdrop-blur-[2px] flex flex-col items-center justify-center text-center p-6">
+      <div className="col-start-1 row-start-1 z-10 bg-[#FFFBF6]/75 backdrop-blur-[2px] flex flex-col items-center justify-center text-center p-6 min-h-[220px]">
         <div className="w-12 h-12 rounded-2xl bg-[#FFF3E6] border border-[#E2682B]/25 text-[#E2682B] flex items-center justify-center mb-3 shadow-sm">
           <Lock className="w-5 h-5" />
         </div>

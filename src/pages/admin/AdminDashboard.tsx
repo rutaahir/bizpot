@@ -23,6 +23,7 @@ import {
   BarChart3,
   Briefcase,
   Building2,
+  Calendar,
   CheckCircle2,
   CreditCard,
   Crown,
@@ -40,6 +41,7 @@ import {
   MapPin,
   Megaphone,
   MessageSquare,
+  Package,
   Phone,
   Plus,
   Receipt,
@@ -50,15 +52,18 @@ import {
   Sparkles,
   Star,
   Store,
+  Tag,
   Trash2,
   Upload,
   Users,
+  Wrench,
   XCircle,
 } from 'lucide-react';
+import { AdminCatalogModeration, type CatalogKind } from '../../components/admin/AdminCatalogModeration';
 import { useApp } from '../../context/AppContext';
 import { apiDelete, apiPatch, apiPost } from '../../api/client';
 import type { AppUser, Listing, SubscriptionPlan } from '../../data/types';
-import { formatINR } from '../../utils/bizpotRules';
+import { formatINR, getCompanyPath } from '../../utils/bizpotRules';
 import { DashboardLayout, type DashboardNavItem } from '../../layouts/DashboardLayout';
 import {
   Avatar,
@@ -74,6 +79,8 @@ import {
   Toggle,
 } from '../../components/ui/Primitives';
 import { Drawer, Modal, SafeImage } from '../../components/ui/Overlays';
+import { BROCHURE_TEMPLATES } from '../../lib/brochure/config';
+import type { BrochureTemplateId } from '../../lib/brochure/types';
 
 const DONUT_COLORS = ['#1E2A5E', '#E2682B', '#F2B33D', '#3E9B6B', '#6B7BB8', '#D97706'];
 
@@ -82,8 +89,8 @@ const BLANK_PLAN: Omit<SubscriptionPlan, 'id'> = {
   slug: '',
   targetAudience: 'Vendor user',
   description: '',
-  pricing: { monthly: 1200, quarterly: 2400, halfYearly: 3600, yearly: 6000 },
-  limits: { products: 30, services: 20, events: 10, jobs: 8, galleryImages: 25 },
+  pricing: { monthly: 0, quarterly: 0, halfYearly: 0, yearly: 0 },
+  limits: { products: 30, services: 20, events: 10, jobs: 8, galleryImages: 25, inquiries: 10, jobApplications: 10, reviews: 15 },
   features: {
     brochureDownload: true,
     inquiryDetails: true,
@@ -94,11 +101,20 @@ const BLANK_PLAN: Omit<SubscriptionPlan, 'id'> = {
     premiumPlacement: false,
     analyticsAccess: true,
     prioritySupport: false,
+    brochureTemplates: ['royal-heritage', 'modern-minimal', 'vibrant-bold'],
   },
   status: 'active',
   isPopular: false,
-  trialDays: 14,
+  trialDays: 0,
 };
+
+function slugifyPlanName(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+}
 
 export function AdminDashboard() {
   const { section } = useParams();
@@ -132,12 +148,17 @@ export function AdminDashboard() {
     setEvents,
     jobs,
     setJobs,
+    services,
+    setServices,
+    products,
+    setProducts,
     cmsPages,
     updateCmsPage,
     faqs,
     setFaqs,
     siteSettings,
     updateSiteSettings,
+    setNotifications,
     contactSubmissions,
     setContactSubmissions,
     adminAnalytics,
@@ -152,7 +173,7 @@ export function AdminDashboard() {
     [adminAnalytics]
   );
 
-  const activeTab = section || 'dashboard';
+  const activeTab = section === 'moderation' ? 'offers' : section || 'dashboard';
   const setTab = (id: string) => navigate(id === 'dashboard' ? '/admin' : `/admin/${id}`);
 
   // Users filters & drawer
@@ -169,6 +190,38 @@ export function AdminDashboard() {
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [planForm, setPlanForm] = useState<Omit<SubscriptionPlan, 'id'>>(BLANK_PLAN);
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
+  const [pricingInputs, setPricingInputs] = useState({
+    monthly: '',
+    quarterly: '',
+    halfYearly: '',
+    yearly: '',
+  });
+  const [limitInputs, setLimitInputs] = useState({
+    products: '30',
+    services: '20',
+    events: '10',
+    jobs: '8',
+    galleryImages: '25',
+    inquiries: '10',
+    jobApplications: '10',
+    reviews: '15',
+  });
+  const [trialConfig, setTrialConfig] = useState({
+    trialEnabled: true,
+    vendorTrialDays: '14',
+    userTrialDays: '7',
+  });
+  const [savingTrial, setSavingTrial] = useState(false);
+
+  useEffect(() => {
+    const ec = (siteSettings?.extra_config || {}) as Record<string, any>;
+    setTrialConfig({
+      trialEnabled: ec.trialEnabled !== false,
+      vendorTrialDays: String(ec.vendorTrialDays ?? 14),
+      userTrialDays: String(ec.userTrialDays ?? 7),
+    });
+  }, [siteSettings?.extra_config]);
 
   // Category Modal
   const [catModalOpen, setCatModalOpen] = useState(false);
@@ -366,7 +419,7 @@ export function AdminDashboard() {
   const navItems: DashboardNavItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'users', label: 'Users', icon: Users, badge: users.length },
-    { id: 'listings', label: 'Listings', icon: Store, badge: pendingListings.length || undefined },
+    { id: 'listings', label: 'Listings', icon: Store, badge: pendingListings.length || undefined, dot: pendingListings.length > 0 },
     { id: 'categories', label: 'Categories', icon: FolderKanban, badge: categories.length },
     { id: 'plans', label: 'Plans', icon: Crown, badge: plans.length },
     { id: 'payments', label: 'Payments', icon: CreditCard },
@@ -378,43 +431,128 @@ export function AdminDashboard() {
     { id: 'reviews', label: 'Reviews', icon: Star },
     { id: 'banners', label: 'Banners & Sliders', icon: ImageIcon },
     { id: 'cities', label: 'Cities', icon: MapPin },
-    { id: 'moderation', label: 'Offers / Events / Jobs', icon: Layers },
+    { id: 'products', label: 'Products', icon: Package, badge: products.filter((p) => p.approvalStatus === 'pending').length || undefined, dot: products.some((p) => p.approvalStatus === 'pending') },
+    { id: 'services', label: 'Services', icon: Wrench, badge: services.filter((s) => s.approvalStatus === 'pending').length || undefined, dot: services.some((s) => s.approvalStatus === 'pending') },
+    { id: 'offers', label: 'Offers', icon: Tag, badge: offers.filter((o) => o.approvalStatus === 'pending').length || undefined, dot: offers.some((o) => o.approvalStatus === 'pending') },
+    { id: 'events', label: 'Events', icon: Calendar, badge: events.filter((e) => e.approvalStatus === 'pending').length || undefined, dot: events.some((e) => e.approvalStatus === 'pending') },
+    { id: 'jobs', label: 'Jobs', icon: Briefcase, badge: jobs.filter((j) => j.approvalStatus === 'pending').length || undefined, dot: jobs.some((j) => j.approvalStatus === 'pending') },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
   const openNewPlanModal = () => {
     setEditingPlanId(null);
-    setPlanForm(BLANK_PLAN);
+    setSlugManuallyEdited(false);
+    setPlanForm({
+      ...BLANK_PLAN,
+      features: {
+        ...BLANK_PLAN.features,
+        brochureTemplates: ['royal-heritage', 'modern-minimal', 'vibrant-bold'],
+      },
+    });
+    setPricingInputs({ monthly: '', quarterly: '', halfYearly: '', yearly: '' });
+    setLimitInputs({
+      products: '30',
+      services: '20',
+      events: '10',
+      jobs: '8',
+      galleryImages: '25',
+      inquiries: '10',
+      jobApplications: '10',
+      reviews: '15',
+    });
     setPlanModalOpen(true);
   };
 
   const openEditPlanModal = (p: SubscriptionPlan) => {
     setEditingPlanId(p.id);
     const { id: _id, ...rest } = p;
-    setPlanForm(rest);
+    const defaultTemplates: BrochureTemplateId[] =
+      rest.features.brochureTemplates && rest.features.brochureTemplates.length > 0
+        ? rest.features.brochureTemplates
+        : rest.features.brochureDownload
+          ? ['royal-heritage', 'modern-minimal', 'vibrant-bold']
+          : [];
+    setSlugManuallyEdited(Boolean(rest.slug));
+    setPlanForm({
+      ...rest,
+      features: { ...rest.features, brochureTemplates: defaultTemplates },
+    });
+    setPricingInputs({
+      monthly: rest.pricing.monthly != null ? String(rest.pricing.monthly) : '',
+      quarterly: rest.pricing.quarterly != null ? String(rest.pricing.quarterly) : '',
+      halfYearly: rest.pricing.halfYearly != null ? String(rest.pricing.halfYearly) : '',
+      yearly: rest.pricing.yearly != null ? String(rest.pricing.yearly) : '',
+    });
+    setLimitInputs({
+      products: rest.limits.products != null ? String(rest.limits.products) : '',
+      services: rest.limits.services != null ? String(rest.limits.services) : '',
+      events: rest.limits.events != null ? String(rest.limits.events) : '',
+      jobs: rest.limits.jobs != null ? String(rest.limits.jobs) : '',
+      galleryImages: rest.limits.galleryImages != null ? String(rest.limits.galleryImages) : '',
+      inquiries: rest.limits.inquiries != null ? String(rest.limits.inquiries) : '',
+      jobApplications: rest.limits.jobApplications != null ? String(rest.limits.jobApplications) : '',
+      reviews: rest.limits.reviews != null ? String(rest.limits.reviews) : '',
+    });
     setPlanModalOpen(true);
   };
 
   const handleSavePlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!planForm.name.trim()) return;
-    const slug =
-      planForm.slug.trim() ||
-      planForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    if (!planForm.name.trim()) {
+      addToast('Plan name required', 'Please enter a plan name.', 'warning');
+      return;
+    }
+    if (
+      pricingInputs.monthly.trim() === '' ||
+      pricingInputs.quarterly.trim() === '' ||
+      pricingInputs.halfYearly.trim() === '' ||
+      pricingInputs.yearly.trim() === ''
+    ) {
+      addToast('Pricing required', 'Please fill Monthly, Quarterly, Half-Yearly, and Yearly pricing.', 'warning');
+      return;
+    }
+    const slug = planForm.slug.trim() || slugifyPlanName(planForm.name);
+    const payload: Omit<SubscriptionPlan, 'id'> = {
+      ...planForm,
+      slug,
+      pricing: {
+        monthly: Math.max(0, Number(pricingInputs.monthly) || 0),
+        quarterly: Math.max(0, Number(pricingInputs.quarterly) || 0),
+        halfYearly: Math.max(0, Number(pricingInputs.halfYearly) || 0),
+        yearly: Math.max(0, Number(pricingInputs.yearly) || 0),
+      },
+      limits: {
+        products: Math.max(0, Number(limitInputs.products) || 0),
+        services: Math.max(0, Number(limitInputs.services) || 0),
+        events: Math.max(0, Number(limitInputs.events) || 0),
+        jobs: Math.max(0, Number(limitInputs.jobs) || 0),
+        galleryImages: Math.max(0, Number(limitInputs.galleryImages) || 0),
+        inquiries: Math.max(0, Number(limitInputs.inquiries) || 0),
+        jobApplications: Math.max(0, Number(limitInputs.jobApplications) || 0),
+        reviews: Math.max(0, Number(limitInputs.reviews) || 0),
+      },
+      trialDays: 0,
+      features: {
+        ...planForm.features,
+        brochureTemplates: planForm.features.brochureDownload
+          ? planForm.features.brochureTemplates || ['royal-heritage']
+          : [],
+      },
+    };
 
     try {
       if (editingPlanId) {
-        const updated = await apiPatch<SubscriptionPlan>(`/directory/plans/${editingPlanId}/`, { ...planForm, slug });
+        const updated = await apiPatch<SubscriptionPlan>(`/directory/plans/${editingPlanId}/`, payload);
         setPlans((prev) =>
-          prev.map((p) => (p.id === editingPlanId ? (updated?.id ? updated : { ...planForm, slug, id: editingPlanId }) : p))
+          prev.map((p) => (p.id === editingPlanId ? (updated?.id ? updated : { ...payload, id: editingPlanId }) : p))
         );
-        addAuditLog(`Updated subscription plan ${planForm.name}`, `Plan: ${planForm.name}`);
-        addToast('Plan updated!', `${planForm.name} saved to database.`, 'success');
+        addAuditLog(`Updated subscription plan ${payload.name}`, `Plan: ${payload.name}`);
+        addToast('Plan updated!', `${payload.name} saved to database.`, 'success');
       } else {
-        const created = await apiPost<SubscriptionPlan>('/directory/plans/', { ...planForm, slug });
-        setPlans((prev) => [...prev, created?.id ? created : { ...planForm, slug, id: `plan-${Date.now()}` }]);
-        addAuditLog(`Created subscription plan ${planForm.name}`, `Plan: ${planForm.name}`);
-        addToast('New plan created!', `${planForm.name} saved to database.`, 'success');
+        const created = await apiPost<SubscriptionPlan>('/directory/plans/', payload);
+        setPlans((prev) => [...prev, created?.id ? created : { ...payload, id: `plan-${Date.now()}` }]);
+        addAuditLog(`Created subscription plan ${payload.name}`, `Plan: ${payload.name}`);
+        addToast('New plan created!', `${payload.name} saved to database.`, 'success');
       }
       setPlanModalOpen(false);
     } catch (err: any) {
@@ -426,6 +564,59 @@ export function AdminDashboard() {
   const avgMonthly = plans.length
     ? Math.round(plans.reduce((s, p) => s + p.pricing.monthly, 0) / plans.length)
     : 0;
+
+  const catalogRegistry: Record<
+    CatalogKind,
+    { endpoint: string; setter: React.Dispatch<React.SetStateAction<any[]>>; label: string }
+  > = {
+    product: { endpoint: '/directory/products', setter: setProducts, label: 'Product' },
+    service: { endpoint: '/directory/services', setter: setServices, label: 'Service' },
+    offer: { endpoint: '/directory/offers', setter: setOffers, label: 'Offer' },
+    event: { endpoint: '/directory/events', setter: setEvents, label: 'Event' },
+    job: { endpoint: '/directory/jobs', setter: setJobs, label: 'Job' },
+  };
+
+  const handleCatalogApproval = async (
+    kind: CatalogKind,
+    id: string,
+    title: string,
+    nextStatus: 'approved' | 'rejected',
+    rejectionReason?: string
+  ) => {
+    const entry = catalogRegistry[kind];
+    const payload = {
+      approvalStatus: nextStatus,
+      rejectionReason: rejectionReason || '',
+      ...(nextStatus === 'approved' ? { previousData: {} } : {}),
+    };
+    entry.setter((prev) => prev.map((x) => (x.id === id ? { ...x, ...payload } : x)));
+    setNotifications((prev) =>
+      prev.filter((n) => !(n.audience === 'admin' && n.targetType === kind && n.targetId === id))
+    );
+    try {
+      await apiPatch(`${entry.endpoint}/${id}/`, payload);
+      addAuditLog(`${nextStatus === 'approved' ? 'Approved' : 'Rejected'} ${kind}: ${title}`, id);
+      addToast(
+        `${entry.label} ${nextStatus}!`,
+        nextStatus === 'approved' ? 'Now visible on the public website.' : 'Hidden from public website.',
+        nextStatus === 'approved' ? 'success' : 'info'
+      );
+    } catch (err: any) {
+      addToast('Update failed', err?.message || `Could not update ${kind} in database.`, 'error');
+    }
+  };
+
+  const handleCatalogDelete = async (kind: CatalogKind, id: string, title: string) => {
+    const entry = catalogRegistry[kind];
+    entry.setter((prev) => prev.filter((x) => x.id !== id));
+    try {
+      await apiDelete(`${entry.endpoint}/${id}/`);
+      addAuditLog(`Deleted ${kind}: ${title}`, id);
+      addToast(`${entry.label} deleted`, title, 'info');
+    } catch (err: any) {
+      addToast('Delete failed', err?.message || `Could not delete ${kind} from database.`, 'error');
+    }
+  };
 
   return (
     <DashboardLayout
@@ -577,11 +768,92 @@ export function AdminDashboard() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="text-2xl font-display font-extrabold text-[#1E2A5E]">Subscription plans</h2>
-              <p className="text-sm text-[#5B6280] mt-0.5">Create and price plans for vendors</p>
+              <p className="text-sm text-[#5B6280] mt-0.5">Create and price plans for vendors and users</p>
             </div>
             <Button variant="primary" onClick={openNewPlanModal}>
               <Plus className="w-4 h-4" /> New plan
             </Button>
+          </div>
+
+          {/* Single-line Global Free Trial Settings Bar */}
+          <div className="bp-card rounded-[20px] px-5 py-3.5 bg-gradient-to-r from-[#FFFBF6] via-white to-[#FFF3E6] border border-[#EBE4DA] flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-[#1E2A5E] text-[#F2B33D] flex items-center justify-center shrink-0">
+                <Crown className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-display font-bold text-[#1E2A5E]">Global Free Trial Access</p>
+                  <Badge variant={trialConfig.trialEnabled ? 'success' : 'neutral'}>
+                    {trialConfig.trialEnabled ? 'Active' : 'Off'}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-[#5B6280] truncate">
+                  Unlocks all features during trial; enforces purchased plan limits after trial ends.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 ml-auto">
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#1E2A5E]">
+                <span className="whitespace-nowrap">Vendor Trial (days)</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={trialConfig.vendorTrialDays}
+                  onChange={(e) => setTrialConfig((t) => ({ ...t, vendorTrialDays: e.target.value }))}
+                  className="w-16 h-9 px-2.5 rounded-xl border border-[#EBE4DA] bg-white text-xs font-bold text-[#1E2A5E] text-center focus:outline-none focus:border-[#E2682B]"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#1E2A5E]">
+                <span className="whitespace-nowrap">User Trial (days)</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={trialConfig.userTrialDays}
+                  onChange={(e) => setTrialConfig((t) => ({ ...t, userTrialDays: e.target.value }))}
+                  className="w-16 h-9 px-2.5 rounded-xl border border-[#EBE4DA] bg-white text-xs font-bold text-[#1E2A5E] text-center focus:outline-none focus:border-[#E2682B]"
+                />
+              </label>
+              <Toggle
+                label="Enable Trial"
+                checked={trialConfig.trialEnabled}
+                onChange={(v) => setTrialConfig((t) => ({ ...t, trialEnabled: v }))}
+              />
+              <Button
+                variant="navy"
+                size="sm"
+                loading={savingTrial}
+                onClick={async () => {
+                  setSavingTrial(true);
+                  try {
+                    await updateSiteSettings({
+                      extra_config: {
+                        ...(siteSettings?.extra_config || {}),
+                        trialEnabled: trialConfig.trialEnabled,
+                        vendorTrialDays: Math.max(0, Number(trialConfig.vendorTrialDays) || 0),
+                        userTrialDays: Math.max(0, Number(trialConfig.userTrialDays) || 0),
+                      },
+                    });
+                    addAuditLog(
+                      'Updated global trial settings',
+                      `Vendor: ${trialConfig.vendorTrialDays}d, User: ${trialConfig.userTrialDays}d`
+                    );
+                    addToast(
+                      'Trial settings saved!',
+                      `Vendors: ${trialConfig.vendorTrialDays} days · Users: ${trialConfig.userTrialDays} days`,
+                      'success'
+                    );
+                  } catch (err: any) {
+                    addToast('Save failed', err?.message || 'Could not save trial settings.', 'error');
+                  } finally {
+                    setSavingTrial(false);
+                  }
+                }}
+              >
+                Save Trial
+              </Button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -629,10 +901,30 @@ export function AdminDashboard() {
                   </div>
 
                   <ul className="mt-4 space-y-1.5 text-xs text-[#1B2140]">
-                    <li>• Limits: {p.limits.products} products, {p.limits.services} services, {p.limits.events} events, {p.limits.jobs} jobs, {p.limits.galleryImages} gallery images</li>
-                    <li>• Inquiry details: <strong>{p.features.inquiryDetails ? 'Unlocked' : 'Locked'}</strong> · Brochure: <strong>{p.features.brochureDownload ? 'Yes' : 'No'}</strong></li>
-                    <li>• Job resumes: <strong>{p.features.jobApplicationDetails ? 'Yes' : 'No'}</strong> · Verified badge: <strong>{p.features.verifiedBadge ? 'Yes' : 'No'}</strong></li>
-                    <li>• Premium placement: <strong>{p.features.premiumPlacement ? 'Yes' : 'No'}</strong> · Trial: <strong>{p.trialDays} days</strong></li>
+                    {p.targetAudience === 'Guest user' ? (
+                      <>
+                        <li>• Limits: {p.limits.services} monthly inquiries, {p.limits.jobs} job applies, {p.limits.galleryImages} resumes</li>
+                        <li>• Direct contact: <strong>{p.features.customerContact ? 'Unlocked' : 'Locked'}</strong> · Brochure PDFs: <strong>{p.features.brochureDownload ? 'Yes' : 'No'}</strong></li>
+                        <li>• Priority inquiries: <strong>{p.features.inquiryDetails ? 'Yes' : 'No'}</strong> · Verified member: <strong>{p.features.verifiedBadge ? 'Yes' : 'No'}</strong></li>
+                        <li>• Concierge support: <strong>{p.features.prioritySupport ? 'Yes' : 'No'}</strong> · Early offers: <strong>{p.features.reviewManagement ? 'Yes' : 'No'}</strong></li>
+                      </>
+                    ) : (
+                      <>
+                        <li>• Limits: {p.limits.products} products, {p.limits.services} services, {p.limits.events} events, {p.limits.jobs} jobs, {p.limits.galleryImages} gallery</li>
+                        <li>• Lead quotas: <strong>{p.limits.inquiries ? `${p.limits.inquiries} inquiries` : 'Unlimited'}</strong> · <strong>{p.limits.jobApplications ? `${p.limits.jobApplications} apps` : 'Unlimited'}</strong></li>
+                        <li>
+                          • Inquiry details: <strong>{p.features.inquiryDetails ? 'Unlocked' : 'Locked'}</strong> · Brochure:{' '}
+                          <strong>
+                            {p.features.brochureDownload
+                              ? p.features.brochureTemplates?.length
+                                ? `${p.features.brochureTemplates.length} templates`
+                                : 'Yes'
+                              : 'No'}
+                          </strong>
+                        </li>
+                        <li>• Job resumes: <strong>{p.features.jobApplicationDetails ? 'Yes' : 'No'}</strong> · Verified badge: <strong>{p.features.verifiedBadge ? 'Yes' : 'No'}</strong></li>
+                      </>
+                    )}
                   </ul>
                 </div>
 
@@ -739,7 +1031,7 @@ export function AdminDashboard() {
                           type="button"
                           onClick={async () => {
                             setUsers((prev) => prev.filter((x) => x.id !== u.id));
-                            await apiDelete(`/accounts/users/${u.id}/`).catch(() => {});
+                            await apiDelete(`/accounts/users/${u.id}/`).catch(() => { });
                             addToast('User deleted', u.name, 'info');
                           }}
                           className="font-semibold text-[#C9423B] cursor-pointer"
@@ -818,8 +1110,8 @@ export function AdminDashboard() {
                     type="button"
                     onClick={() => setListingFilter(st.id)}
                     className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${listingFilter === st.id
-                        ? 'bg-[#1E2A5E] text-white shadow-sm'
-                        : 'bg-white border border-[#EBE4DA] text-[#5B6280] hover:border-[#E2682B]/50'
+                      ? 'bg-[#1E2A5E] text-white shadow-sm'
+                      : 'bg-white border border-[#EBE4DA] text-[#5B6280] hover:border-[#E2682B]/50'
                       }`}
                   >
                     {st.label}
@@ -905,8 +1197,8 @@ export function AdminDashboard() {
                                 type="button"
                                 onClick={() => toggleListingVerify(l.id)}
                                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-[11px] transition-all cursor-pointer ${l.isVerified
-                                    ? 'bg-[#ECF8F1] text-[#2B7A50] border border-[#BDE4CD] hover:bg-[#DCF3E6]'
-                                    : 'bg-[#1E2A5E] text-white hover:bg-[#2B3B7E] shadow-xs'
+                                  ? 'bg-[#ECF8F1] text-[#2B7A50] border border-[#BDE4CD] hover:bg-[#DCF3E6]'
+                                  : 'bg-[#1E2A5E] text-white hover:bg-[#2B3B7E] shadow-xs'
                                   }`}
                               >
                                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -916,8 +1208,8 @@ export function AdminDashboard() {
                                 type="button"
                                 onClick={() => toggleListingSuspend(l.id)}
                                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-[11px] transition-all cursor-pointer ${isSuspended
-                                    ? 'bg-[#FFF3E6] text-[#E2682B] border border-[#F5D6B8] hover:bg-[#FFE6CE]'
-                                    : 'bg-[#FDF0EF] text-[#C9423B] border border-[#F2C7C4] hover:bg-[#FADBD8]'
+                                  ? 'bg-[#FFF3E6] text-[#E2682B] border border-[#F5D6B8] hover:bg-[#FFE6CE]'
+                                  : 'bg-[#FDF0EF] text-[#C9423B] border border-[#F2C7C4] hover:bg-[#FADBD8]'
                                   }`}
                               >
                                 <XCircle className="w-3.5 h-3.5" />
@@ -1089,22 +1381,20 @@ export function AdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setInquiryView('business')}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    inquiryView === 'business'
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inquiryView === 'business'
                       ? 'bg-[#1E2A5E] text-white shadow-sm'
                       : 'bg-white border border-[#EBE4DA] text-[#5B6280]'
-                  }`}
+                    }`}
                 >
                   Business Inquiries ({inquiries.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setInquiryView('contact')}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    inquiryView === 'contact'
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inquiryView === 'contact'
                       ? 'bg-[#E2682B] text-white shadow-sm'
                       : 'bg-white border border-[#EBE4DA] text-[#5B6280]'
-                  }`}
+                    }`}
                 >
                   Contact Us Inquiries ({contactSubmissions.length})
                 </button>
@@ -1117,11 +1407,10 @@ export function AdminDashboard() {
                       key={st}
                       type="button"
                       onClick={() => setInquiryStatusFilter(st)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                        inquiryStatusFilter === st
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${inquiryStatusFilter === st
                           ? 'bg-[#FFF3E6] text-[#E2682B] border border-[#F5D6B8]'
                           : 'bg-white border border-[#EBE4DA] text-[#5B6280]'
-                      }`}
+                        }`}
                     >
                       {st}
                     </button>
@@ -1784,136 +2073,61 @@ export function AdminDashboard() {
         );
       })()}
 
-      {/* ================= OFFERS / EVENTS / JOBS MODERATION ================= */}
-      {activeTab === 'moderation' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="bp-card rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Active Offers ({offers.length})</h3>
-              <Button size="sm" variant="secondary" onClick={() => openAddModModal('offer')}>
-                <Plus className="w-3.5 h-3.5" /> Add
-              </Button>
-            </div>
-            {offers.map((o) => (
-              <div key={o.id} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <SafeImage src={o.image} alt={o.title} className="w-11 h-11 rounded-lg object-cover shrink-0 border border-[#EBE4DA]" />
-                  <div className="min-w-0">
-                    <p className="font-bold text-[#1E2A5E] truncate">{o.title}</p>
-                    <p className="text-[#5B6280] truncate">{o.vendorName} · {o.badge} · {o.code}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openEditModModal('offer', o)}
-                    title="Edit offer"
-                    className="text-[#1E2A5E] p-1 hover:bg-[#EEF0FB] rounded-lg cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setOffers((prev) => prev.filter((x) => x.id !== o.id));
-                      await apiDelete(`/directory/offers/${o.id}/`).catch(() => { });
-                      addToast('Offer removed', o.title, 'info');
-                    }}
-                    title="Delete offer"
-                    className="text-[#C9423B] p-1 hover:bg-[#FDF0EF] rounded-lg cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+      {/* ================= PRODUCTS / SERVICES / OFFERS / EVENTS / JOBS MODERATION ================= */}
+      {activeTab === 'products' && (
+        <AdminCatalogModeration
+          kind="product"
+          items={products}
+          listings={listings}
+          onApproveReject={handleCatalogApproval}
+          onDelete={handleCatalogDelete}
+        />
+      )}
 
-          <div className="bp-card rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Events Queue ({events.length})</h3>
-              <Button size="sm" variant="secondary" onClick={() => openAddModModal('event')}>
-                <Plus className="w-3.5 h-3.5" /> Add
-              </Button>
-            </div>
-            {events.map((ev) => (
-              <div key={ev.id} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <SafeImage src={ev.image} alt={ev.title} className="w-11 h-11 rounded-lg object-cover shrink-0 border border-[#EBE4DA]" />
-                  <div className="min-w-0">
-                    <p className="font-bold text-[#1E2A5E] truncate">{ev.title}</p>
-                    <p className="text-[#5B6280] truncate">
-                      {ev.city} · {ev.date} · {ev.price === 0 ? 'Free' : formatINR(ev.price)}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openEditModModal('event', ev)}
-                    title="Edit event"
-                    className="text-[#1E2A5E] p-1 hover:bg-[#EEF0FB] rounded-lg cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setEvents((prev) => prev.filter((x) => x.id !== ev.id));
-                      await apiDelete(`/directory/events/${ev.id}/`).catch(() => { });
-                      addToast('Event removed', ev.title, 'info');
-                    }}
-                    title="Delete event"
-                    className="text-[#C9423B] p-1 hover:bg-[#FDF0EF] rounded-lg cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+      {activeTab === 'services' && (
+        <AdminCatalogModeration
+          kind="service"
+          items={services}
+          listings={listings}
+          onApproveReject={handleCatalogApproval}
+          onDelete={handleCatalogDelete}
+        />
+      )}
 
-          <div className="bp-card rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Jobs Moderation ({jobs.length})</h3>
-              <Button size="sm" variant="secondary" onClick={() => openAddModModal('job')}>
-                <Plus className="w-3.5 h-3.5" /> Add
-              </Button>
-            </div>
-            {jobs.map((j) => (
-              <div key={j.id} className="p-3 rounded-xl bg-[#FFFBF6] border border-[#EBE4DA] text-xs flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-bold text-[#1E2A5E] truncate">{j.title}</p>
-                  <p className="text-[#5B6280] truncate">
-                    {j.companyName} · {j.type} · {formatINR(j.salaryMin)}–{formatINR(j.salaryMax)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openEditModModal('job', j)}
-                    title="Edit job"
-                    className="text-[#1E2A5E] p-1 hover:bg-[#EEF0FB] rounded-lg cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setJobs((prev) => prev.filter((x) => x.id !== j.id));
-                      await apiDelete(`/directory/jobs/${j.id}/`).catch(() => { });
-                      addToast('Job removed', j.title, 'info');
-                    }}
-                    title="Delete job"
-                    className="text-[#C9423B] p-1 hover:bg-[#FDF0EF] rounded-lg cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+      {activeTab === 'offers' && (
+        <AdminCatalogModeration
+          kind="offer"
+          items={offers}
+          listings={listings}
+          onApproveReject={handleCatalogApproval}
+          onDelete={handleCatalogDelete}
+          onAdd={() => openAddModModal('offer')}
+          onEdit={(item) => openEditModModal('offer', item)}
+        />
+      )}
+
+      {activeTab === 'events' && (
+        <AdminCatalogModeration
+          kind="event"
+          items={events}
+          listings={listings}
+          onApproveReject={handleCatalogApproval}
+          onDelete={handleCatalogDelete}
+          onAdd={() => openAddModModal('event')}
+          onEdit={(item) => openEditModModal('event', item)}
+        />
+      )}
+
+      {activeTab === 'jobs' && (
+        <AdminCatalogModeration
+          kind="job"
+          items={jobs}
+          listings={listings}
+          onApproveReject={handleCatalogApproval}
+          onDelete={handleCatalogDelete}
+          onAdd={() => openAddModModal('job')}
+          onEdit={(item) => openEditModModal('job', item)}
+        />
       )}
 
       {/* ================= DYNAMIC PLATFORM SETTINGS ================= */}
@@ -2073,7 +2287,11 @@ export function AdminDashboard() {
         open={planModalOpen}
         onClose={() => setPlanModalOpen(false)}
         title={editingPlanId ? `Edit Plan: ${planForm.name}` : 'Create New Subscription Plan'}
-        subtitle="Configure basics, INR pricing, resource limits, and unlocked vendor capabilities"
+        subtitle={
+          planForm.targetAudience === 'Guest user'
+            ? 'Configure basics, INR pricing, member limits, and unlocked user perks'
+            : 'Configure basics, INR pricing, resource limits, and unlocked vendor capabilities'
+        }
         maxWidth="max-w-3xl"
       >
         <form onSubmit={handleSavePlan} className="space-y-6">
@@ -2081,8 +2299,30 @@ export function AdminDashboard() {
           <div className="space-y-3">
             <p className="text-xs font-display font-bold text-[#E2682B]">BASICS</p>
             <div className="grid sm:grid-cols-3 gap-3">
-              <Input label="Plan name" required value={planForm.name} onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} placeholder="e.g. Diamond Pro" />
-              <Input label="Slug (optional)" value={planForm.slug} onChange={(e) => setPlanForm({ ...planForm, slug: e.target.value })} placeholder="diamond-pro" />
+              <Input
+                label="Plan name"
+                required
+                value={planForm.name}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  setPlanForm((prev) => ({
+                    ...prev,
+                    name: nextName,
+                    slug: slugManuallyEdited ? prev.slug : slugifyPlanName(nextName),
+                  }));
+                }}
+                placeholder={planForm.targetAudience === 'Guest user' ? 'e.g. BizPot VIP Insider' : 'e.g. Diamond Pro'}
+              />
+              <Input
+                label="Slug (auto-filled)"
+                value={planForm.slug}
+                onChange={(e) => {
+                  const nextSlug = e.target.value;
+                  setSlugManuallyEdited(nextSlug.trim().length > 0);
+                  setPlanForm((prev) => ({ ...prev, slug: nextSlug }));
+                }}
+                placeholder={planForm.targetAudience === 'Guest user' ? 'bizpot-vip-insider' : 'diamond-pro'}
+              />
               <Select
                 label="Target audience"
                 value={planForm.targetAudience}
@@ -2100,33 +2340,164 @@ export function AdminDashboard() {
           <div className="space-y-3 pt-4 border-t border-[#EBE4DA]">
             <p className="text-xs font-display font-bold text-[#E2682B]">PRICING (IN ₹ INR)</p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <Input label="Monthly (₹)" type="number" required value={planForm.pricing.monthly} onChange={(e) => setPlanForm({ ...planForm, pricing: { ...planForm.pricing, monthly: Number(e.target.value) } })} />
-              <Input label="Quarterly (₹)" type="number" required value={planForm.pricing.quarterly} onChange={(e) => setPlanForm({ ...planForm, pricing: { ...planForm.pricing, quarterly: Number(e.target.value) } })} />
-              <Input label="Half-Yearly (₹)" type="number" required value={planForm.pricing.halfYearly} onChange={(e) => setPlanForm({ ...planForm, pricing: { ...planForm.pricing, halfYearly: Number(e.target.value) } })} />
-              <Input label="Yearly (₹)" type="number" required value={planForm.pricing.yearly} onChange={(e) => setPlanForm({ ...planForm, pricing: { ...planForm.pricing, yearly: Number(e.target.value) } })} />
+              <Input
+                label="Monthly (₹)"
+                type="number"
+                min={0}
+                required
+                placeholder="e.g. 999"
+                value={pricingInputs.monthly}
+                onChange={(e) => setPricingInputs((p) => ({ ...p, monthly: e.target.value }))}
+              />
+              <Input
+                label="Quarterly (₹)"
+                type="number"
+                min={0}
+                required
+                placeholder="e.g. 2499"
+                value={pricingInputs.quarterly}
+                onChange={(e) => setPricingInputs((p) => ({ ...p, quarterly: e.target.value }))}
+              />
+              <Input
+                label="Half-Yearly (₹)"
+                type="number"
+                min={0}
+                required
+                placeholder="e.g. 4499"
+                value={pricingInputs.halfYearly}
+                onChange={(e) => setPricingInputs((p) => ({ ...p, halfYearly: e.target.value }))}
+              />
+              <Input
+                label="Yearly (₹)"
+                type="number"
+                min={0}
+                required
+                placeholder="e.g. 7999"
+                value={pricingInputs.yearly}
+                onChange={(e) => setPricingInputs((p) => ({ ...p, yearly: e.target.value }))}
+              />
             </div>
           </div>
 
           {/* FEATURE LIMITS */}
           <div className="space-y-3 pt-4 border-t border-[#EBE4DA]">
-            <p className="text-xs font-display font-bold text-[#E2682B]">FEATURE LIMITS &amp; TRIAL</p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <Input label="Product limit" type="number" value={planForm.limits.products} onChange={(e) => setPlanForm({ ...planForm, limits: { ...planForm.limits, products: Number(e.target.value) } })} />
-              <Input label="Service limit" type="number" value={planForm.limits.services} onChange={(e) => setPlanForm({ ...planForm, limits: { ...planForm.limits, services: Number(e.target.value) } })} />
-              <Input label="Event limit" type="number" value={planForm.limits.events} onChange={(e) => setPlanForm({ ...planForm, limits: { ...planForm.limits, events: Number(e.target.value) } })} />
-              <Input label="Job limit" type="number" value={planForm.limits.jobs} onChange={(e) => setPlanForm({ ...planForm, limits: { ...planForm.limits, jobs: Number(e.target.value) } })} />
-              <Input label="Gallery images limit" type="number" value={planForm.limits.galleryImages} onChange={(e) => setPlanForm({ ...planForm, limits: { ...planForm.limits, galleryImages: Number(e.target.value) } })} />
-              <Input label="Trial days" type="number" value={planForm.trialDays} onChange={(e) => setPlanForm({ ...planForm, trialDays: Number(e.target.value) })} />
-            </div>
+            <p className="text-xs font-display font-bold text-[#E2682B]">
+              {planForm.targetAudience === 'Guest user' ? 'USER MEMBERSHIP LIMITS' : 'FEATURE LIMITS & LEAD QUOTAS'}
+            </p>
+            {planForm.targetAudience === 'Guest user' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Input
+                  label="Monthly inquiries limit"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 25"
+                  value={limitInputs.services}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, services: e.target.value }))}
+                />
+                <Input
+                  label="Monthly job applications"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 20"
+                  value={limitInputs.jobs}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, jobs: e.target.value }))}
+                />
+                <Input
+                  label="Resume uploads limit"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 5"
+                  value={limitInputs.galleryImages}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, galleryImages: e.target.value }))}
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <Input
+                  label="Product limit"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 30"
+                  value={limitInputs.products}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, products: e.target.value }))}
+                />
+                <Input
+                  label="Service limit"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 20"
+                  value={limitInputs.services}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, services: e.target.value }))}
+                />
+                <Input
+                  label="Event limit"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 10"
+                  value={limitInputs.events}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, events: e.target.value }))}
+                />
+                <Input
+                  label="Job limit"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 8"
+                  value={limitInputs.jobs}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, jobs: e.target.value }))}
+                />
+                <Input
+                  label="Gallery images limit"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 25"
+                  value={limitInputs.galleryImages}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, galleryImages: e.target.value }))}
+                />
+                <Input
+                  label="Inquiries limit (0 = ∞)"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 10"
+                  value={limitInputs.inquiries}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, inquiries: e.target.value }))}
+                />
+                <Input
+                  label="Job apps limit (0 = ∞)"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 10"
+                  value={limitInputs.jobApplications}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, jobApplications: e.target.value }))}
+                />
+                <Input
+                  label="Reviews limit (0 = ∞)"
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 15"
+                  value={limitInputs.reviews}
+                  onChange={(e) => setLimitInputs((p) => ({ ...p, reviews: e.target.value }))}
+                />
+              </div>
+            )}
           </div>
 
           {/* FEATURE ACCESS TOGGLES */}
           <div className="space-y-3 pt-4 border-t border-[#EBE4DA]">
-            <p className="text-xs font-display font-bold text-[#E2682B]">CAPABILITIES &amp; VISIBILITY</p>
+            <p className="text-xs font-display font-bold text-[#E2682B]">
+              {planForm.targetAudience === 'Guest user' ? 'USER PERKS & ACCESS' : 'CAPABILITIES & VISIBILITY'}
+            </p>
             <div className="grid sm:grid-cols-2 gap-3.5">
-              {(
-                [
-                  ['brochureDownload', 'Brochure download access'],
+              {(planForm.targetAudience === 'Guest user'
+                ? ([
+                  ['customerContact', 'Direct WhatsApp & phone contact'],
+                  ['brochureDownload', 'Download vendor digital brochures'],
+                  ['inquiryDetails', 'Priority inquiry routing'],
+                  ['reviewManagement', 'Early access to offers & events'],
+                  ['verifiedBadge', 'Verified member trust badge'],
+                  ['prioritySupport', 'Priority concierge support'],
+                ] as const)
+                : ([
+                  ['brochureDownload', 'Brochure Studio & PDF access'],
                   ['inquiryDetails', 'Inquiry details access'],
                   ['jobApplicationDetails', 'Job application details access'],
                   ['reviewManagement', 'Review management & replies'],
@@ -2135,7 +2506,7 @@ export function AdminDashboard() {
                   ['premiumPlacement', 'Premium / featured placement'],
                   ['analyticsAccess', 'Analytics dashboard access'],
                   ['prioritySupport', 'Priority support'],
-                ] as const
+                ] as const)
               ).map(([key, label]) => (
                 <div key={key} className="p-3 rounded-xl bg-white border border-[#EBE4DA]">
                   <Toggle
@@ -2162,6 +2533,94 @@ export function AdminDashboard() {
                 />
               </div>
             </div>
+
+            {planForm.targetAudience !== 'Guest user' && planForm.features.brochureDownload && (
+              <div className="p-4 rounded-2xl bg-[#FFFBF6] border border-[#F0EAE1] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-display font-bold text-[#1E2A5E]">
+                      Brochure Templates Unlocked on This Plan
+                    </p>
+                    <p className="text-[11px] text-[#5B6280]">
+                      Choose which Brochure Studio templates vendors on this plan can access.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPlanForm((prev) => ({
+                        ...prev,
+                        features: {
+                          ...prev.features,
+                          brochureTemplates:
+                            (prev.features.brochureTemplates?.length || 0) === BROCHURE_TEMPLATES.length
+                              ? ['royal-heritage']
+                              : BROCHURE_TEMPLATES.map((t) => t.id),
+                        },
+                      }))
+                    }
+                    className="text-[11px] font-bold text-[#E2682B] hover:underline cursor-pointer"
+                  >
+                    {(planForm.features.brochureTemplates?.length || 0) === BROCHURE_TEMPLATES.length
+                      ? 'Reset to T1 only'
+                      : 'Select all 3'}
+                  </button>
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-2.5">
+                  {BROCHURE_TEMPLATES.map((tpl) => {
+                    const selectedList = planForm.features.brochureTemplates || [];
+                    const checked = selectedList.includes(tpl.id);
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => {
+                          setPlanForm((prev) => {
+                            const curr = prev.features.brochureTemplates || [];
+                            const next = curr.includes(tpl.id)
+                              ? curr.filter((x) => x !== tpl.id)
+                              : [...curr, tpl.id];
+                            return {
+                              ...prev,
+                              features: { ...prev.features, brochureTemplates: next },
+                            };
+                          });
+                        }}
+                        className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${checked
+                            ? 'bg-white border-[#E2682B] shadow-xs ring-2 ring-[#E2682B]/15'
+                            : 'bg-white/60 border-[#EBE4DA] opacity-75 hover:opacity-100'
+                          }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#1E2A5E]">
+                            {tpl.code} · {tpl.name}
+                          </span>
+                          <span
+                            className={`w-4 h-4 rounded-md border flex items-center justify-center text-[10px] font-bold ${checked
+                                ? 'bg-[#E2682B] border-[#E2682B] text-white'
+                                : 'border-[#D8CFC3] bg-white'
+                              }`}
+                          >
+                            {checked ? '✓' : ''}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-[#5B6280] mt-1">{tpl.subtitle}</p>
+                        <div className="flex items-center gap-1 mt-2">
+                          {tpl.swatch.map((hex) => (
+                            <span
+                              key={hex}
+                              className="w-3.5 h-3.5 rounded-full border border-[#EBE4DA]"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-[#EBE4DA]">
@@ -2365,7 +2824,7 @@ export function AdminDashboard() {
                   <XCircle className="w-4 h-4" />
                   {isSuspended ? 'Reactivate' : 'Suspend'}
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => navigate(`/listings/${live.id}`)}>
+                <Button size="sm" variant="ghost" onClick={() => navigate(getCompanyPath(live))}>
                   <Eye className="w-3.5 h-3.5" /> Public Page
                 </Button>
               </div>
@@ -2492,8 +2951,8 @@ export function AdminDashboard() {
           setModModalKind(null);
           setEditingModId(null);
         }}
+        maxWidth="max-w-3xl"
         title={`${editingModId ? 'Edit' : 'Add'} ${modModalKind || ''}`}
-        maxWidth="max-w-xl"
       >
         <form
           onSubmit={async (e) => {

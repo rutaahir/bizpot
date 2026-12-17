@@ -5,6 +5,7 @@ import { PublicLayout } from './layouts/PublicLayout';
 import { HomePage } from './pages/public/HomePage';
 import { GlobalOverlays } from './components/layout/GlobalOverlays';
 import { PasscodeGate } from './components/auth/PasscodeGate';
+import { LocationGate } from './components/layout/LocationGate';
 
 const CategoriesPage = lazy(() => import('./pages/public/CategoriesAndListingsPages').then((m) => ({ default: m.CategoriesPage })));
 const CategoryDetailPage = lazy(() => import('./pages/public/CategoriesAndListingsPages').then((m) => ({ default: m.CategoryDetailPage })));
@@ -12,6 +13,7 @@ const CityPage = lazy(() => import('./pages/public/CategoriesAndListingsPages').
 const ListingsPage = lazy(() => import('./pages/public/CategoriesAndListingsPages').then((m) => ({ default: m.ListingsPage })));
 const ListingDetailPage = lazy(() => import('./pages/public/ListingDetailPage').then((m) => ({ default: m.ListingDetailPage })));
 const EventsPage = lazy(() => import('./pages/public/ExploreVerticalPages').then((m) => ({ default: m.EventsPage })));
+const EventDetailPage = lazy(() => import('./pages/public/EventDetailPage').then((m) => ({ default: m.EventDetailPage })));
 const JobsPage = lazy(() => import('./pages/public/ExploreVerticalPages').then((m) => ({ default: m.JobsPage })));
 const OffersPage = lazy(() => import('./pages/public/ExploreVerticalPages').then((m) => ({ default: m.OffersPage })));
 const ProductsPage = lazy(() => import('./pages/public/ExploreVerticalPages').then((m) => ({ default: m.ProductsPage })));
@@ -56,8 +58,8 @@ export default function App() {
         <ScrollToTop />
         <Suspense fallback={<RouteFallback />}>
         <Routes>
-          {/* Public Website Routes */}
-          <Route element={<PublicLayout />}>
+          {/* Public Website Routes (Ask for location first on entry) */}
+          <Route element={<LocationGate><PublicLayout /></LocationGate>}>
             <Route path="/" element={<HomePage />} />
             <Route path="/categories" element={<CategoriesPage />} />
             <Route path="/categories/:slug" element={<CategoryDetailPage />} />
@@ -68,6 +70,7 @@ export default function App() {
             {/* Search For Verticals */}
             <Route path="/offers" element={<OffersPage />} />
             <Route path="/events" element={<EventsPage />} />
+            <Route path="/events/:id" element={<EventDetailPage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/services" element={<ServicesPage />} />
             <Route path="/products" element={<ProductsPage />} />
@@ -84,6 +87,7 @@ export default function App() {
             <Route path="/privacy" element={<StaticContentPage slug="privacy" />} />
             <Route path="/cookie-policy" element={<StaticContentPage slug="cookie-policy" />} />
             <Route path="/faq" element={<FaqPage />} />
+            <Route path="/:companySlug" element={<ListingDetailPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
 

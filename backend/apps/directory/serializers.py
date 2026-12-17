@@ -124,10 +124,16 @@ class ServiceItemSerializer(serializers.ModelSerializer):
     uuid = serializers.UUIDField(source='pk', read_only=True)
     listingId = serializers.CharField(source='listing_external_id')
     vendorId = serializers.CharField(source='vendor_external_id')
+    approvalStatus = serializers.CharField(source='approval_status', required=False)
+    rejectionReason = serializers.CharField(source='rejection_reason', required=False, allow_blank=True)
+    previousData = serializers.JSONField(source='previous_data', required=False, read_only=True)
+    clicksCount = serializers.IntegerField(source='clicks_count', required=False, read_only=True)
+    viewsCount = serializers.IntegerField(source='views_count', required=False, read_only=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
 
     class Meta:
         model = ServiceItem
-        fields = ['id', 'uuid', 'listingId', 'vendorId', 'title', 'category', 'description', 'price', 'duration', 'image', 'active']
+        fields = ['id', 'uuid', 'listingId', 'vendorId', 'title', 'category', 'description', 'price', 'duration', 'image', 'images', 'active', 'status', 'approvalStatus', 'rejectionReason', 'previousData', 'clicksCount', 'viewsCount', 'createdAt']
 
 
 class ProductItemSerializer(serializers.ModelSerializer):
@@ -138,10 +144,16 @@ class ProductItemSerializer(serializers.ModelSerializer):
     originalPrice = serializers.FloatField(source='original_price')
     discountPercent = serializers.IntegerField(source='discount_percent', required=False)
     inStock = serializers.BooleanField(source='in_stock', required=False)
+    approvalStatus = serializers.CharField(source='approval_status', required=False)
+    rejectionReason = serializers.CharField(source='rejection_reason', required=False, allow_blank=True)
+    previousData = serializers.JSONField(source='previous_data', required=False, read_only=True)
+    clicksCount = serializers.IntegerField(source='clicks_count', required=False, read_only=True)
+    viewsCount = serializers.IntegerField(source='views_count', required=False, read_only=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
 
     class Meta:
         model = ProductItem
-        fields = ['id', 'uuid', 'listingId', 'vendorId', 'title', 'category', 'description', 'price', 'originalPrice', 'discountPercent', 'inStock', 'images', 'rating', 'city']
+        fields = ['id', 'uuid', 'listingId', 'vendorId', 'title', 'category', 'description', 'price', 'originalPrice', 'discountPercent', 'inStock', 'images', 'rating', 'city', 'status', 'approvalStatus', 'rejectionReason', 'previousData', 'clicksCount', 'viewsCount', 'createdAt']
 
 
 class JobItemSerializer(serializers.ModelSerializer):
@@ -153,11 +165,19 @@ class JobItemSerializer(serializers.ModelSerializer):
     salaryMin = serializers.IntegerField(source='salary_min')
     salaryMax = serializers.IntegerField(source='salary_max')
     postedDate = serializers.CharField(source='posted_date', required=False)
+    scheduledStart = serializers.CharField(source='scheduled_start', required=False, allow_blank=True)
+    scheduledEnd = serializers.CharField(source='scheduled_end', required=False, allow_blank=True)
+    approvalStatus = serializers.CharField(source='approval_status', required=False)
+    rejectionReason = serializers.CharField(source='rejection_reason', required=False, allow_blank=True)
+    previousData = serializers.JSONField(source='previous_data', required=False, read_only=True)
+    clicksCount = serializers.IntegerField(source='clicks_count', required=False, read_only=True)
+    viewsCount = serializers.IntegerField(source='views_count', required=False, read_only=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
     applicantsCount = serializers.IntegerField(source='applicants_count', required=False)
 
     class Meta:
         model = JobItem
-        fields = ['id', 'uuid', 'listingId', 'vendorId', 'companyName', 'title', 'type', 'location', 'salaryMin', 'salaryMax', 'experience', 'postedDate', 'description', 'skills', 'status', 'applicantsCount']
+        fields = ['id', 'uuid', 'listingId', 'vendorId', 'companyName', 'title', 'type', 'location', 'salaryMin', 'salaryMax', 'experience', 'postedDate', 'description', 'skills', 'status', 'scheduledStart', 'scheduledEnd', 'approvalStatus', 'rejectionReason', 'previousData', 'clicksCount', 'viewsCount', 'createdAt', 'applicantsCount']
 
 
 class EventItemSerializer(serializers.ModelSerializer):
@@ -167,10 +187,18 @@ class EventItemSerializer(serializers.ModelSerializer):
     vendorId = serializers.CharField(source='vendor_external_id')
     organizerName = serializers.CharField(source='organizer_name')
     interestedCount = serializers.IntegerField(source='interested_count', required=False)
+    scheduledStart = serializers.CharField(source='scheduled_start', required=False, allow_blank=True)
+    scheduledEnd = serializers.CharField(source='scheduled_end', required=False, allow_blank=True)
+    approvalStatus = serializers.CharField(source='approval_status', required=False)
+    rejectionReason = serializers.CharField(source='rejection_reason', required=False, allow_blank=True)
+    previousData = serializers.JSONField(source='previous_data', required=False, read_only=True)
+    clicksCount = serializers.IntegerField(source='clicks_count', required=False, read_only=True)
+    viewsCount = serializers.IntegerField(source='views_count', required=False, read_only=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
 
     class Meta:
         model = EventItem
-        fields = ['id', 'uuid', 'listingId', 'vendorId', 'organizerName', 'title', 'category', 'date', 'time', 'venue', 'city', 'price', 'description', 'image', 'images', 'interestedCount', 'status']
+        fields = ['id', 'uuid', 'listingId', 'vendorId', 'organizerName', 'title', 'category', 'date', 'time', 'venue', 'city', 'price', 'description', 'image', 'images', 'interestedCount', 'status', 'scheduledStart', 'scheduledEnd', 'approvalStatus', 'rejectionReason', 'previousData', 'clicksCount', 'viewsCount', 'createdAt']
 
 
 class OfferItemSerializer(serializers.ModelSerializer):
@@ -182,10 +210,16 @@ class OfferItemSerializer(serializers.ModelSerializer):
     discountText = serializers.CharField(source='discount_text')
     validUntil = serializers.CharField(source='valid_until')
     spotlightType = serializers.CharField(source='spotlight_type')
+    approvalStatus = serializers.CharField(source='approval_status', required=False)
+    rejectionReason = serializers.CharField(source='rejection_reason', required=False, allow_blank=True)
+    previousData = serializers.JSONField(source='previous_data', required=False, read_only=True)
+    clicksCount = serializers.IntegerField(source='clicks_count', required=False, read_only=True)
+    viewsCount = serializers.IntegerField(source='views_count', required=False, read_only=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
 
     class Meta:
         model = OfferItem
-        fields = ['id', 'uuid', 'listingId', 'vendorId', 'vendorName', 'title', 'subtitle', 'badge', 'discountText', 'code', 'validUntil', 'city', 'category', 'image', 'spotlightType', 'active']
+        fields = ['id', 'uuid', 'listingId', 'vendorId', 'vendorName', 'title', 'subtitle', 'badge', 'discountText', 'code', 'validUntil', 'city', 'category', 'image', 'images', 'spotlightType', 'active', 'status', 'approvalStatus', 'rejectionReason', 'previousData', 'clicksCount', 'viewsCount', 'createdAt']
 
 
 class ReviewItemSerializer(serializers.ModelSerializer):
@@ -217,10 +251,11 @@ class InquiryItemSerializer(serializers.ModelSerializer):
     customerPhone = serializers.CharField(source='customer_phone')
     customerEmail = serializers.CharField(source='customer_email', required=False, allow_blank=True)
     vendorReply = serializers.CharField(source='vendor_reply', required=False, allow_blank=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
 
     class Meta:
         model = InquiryItem
-        fields = ['id', 'uuid', 'listingId', 'listingName', 'vendorId', 'vendorName', 'vendorHasPlan', 'userId', 'customerName', 'customerPhone', 'customerEmail', 'subject', 'type', 'message', 'date', 'bucket', 'status', 'vendorReply']
+        fields = ['id', 'uuid', 'listingId', 'listingName', 'vendorId', 'vendorName', 'vendorHasPlan', 'userId', 'customerName', 'customerPhone', 'customerEmail', 'subject', 'type', 'message', 'date', 'bucket', 'status', 'vendorReply', 'createdAt']
 
 
 class JobApplicationItemSerializer(serializers.ModelSerializer):
@@ -274,10 +309,12 @@ class NotificationItemSerializer(serializers.ModelSerializer):
     uuid = serializers.UUIDField(source='pk', read_only=True)
     time = serializers.CharField(source='time_label')
     userId = serializers.CharField(source='user_external_id', required=False, allow_blank=True)
+    targetType = serializers.CharField(source='target_type', required=False, allow_blank=True)
+    targetId = serializers.CharField(source='target_id', required=False, allow_blank=True)
 
     class Meta:
         model = NotificationItem
-        fields = ['id', 'uuid', 'title', 'message', 'time', 'read', 'type', 'audience', 'userId']
+        fields = ['id', 'uuid', 'title', 'message', 'time', 'read', 'type', 'audience', 'userId', 'targetType', 'targetId']
 
 
 class AnalyticsPointSerializer(serializers.ModelSerializer):

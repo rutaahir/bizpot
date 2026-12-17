@@ -145,7 +145,14 @@ class ServiceItem(BaseModel):
     price = models.FloatField(default=0)
     duration = models.CharField(max_length=80, default='60 mins')
     image = models.TextField(blank=True, default='')
+    images = models.JSONField(default=list, blank=True)
     active = models.BooleanField(default=True, db_index=True)
+    status = models.CharField(max_length=20, default='active', db_index=True)
+    approval_status = models.CharField(max_length=20, default='approved', db_index=True)
+    rejection_reason = models.TextField(blank=True, default='')
+    previous_data = models.JSONField(default=dict, blank=True)
+    clicks_count = models.IntegerField(default=0)
+    views_count = models.IntegerField(default=0)
 
 
 class ProductItem(BaseModel):
@@ -163,6 +170,12 @@ class ProductItem(BaseModel):
     images = models.JSONField(default=list, blank=True)
     rating = models.FloatField(default=4.5)
     city = models.CharField(max_length=120, default='Ahmedabad', db_index=True)
+    status = models.CharField(max_length=20, default='active', db_index=True)
+    approval_status = models.CharField(max_length=20, default='approved', db_index=True)
+    rejection_reason = models.TextField(blank=True, default='')
+    previous_data = models.JSONField(default=dict, blank=True)
+    clicks_count = models.IntegerField(default=0)
+    views_count = models.IntegerField(default=0)
 
 
 class JobItem(BaseModel):
@@ -181,6 +194,13 @@ class JobItem(BaseModel):
     description = models.TextField(blank=True, default='')
     skills = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=20, default='active', db_index=True)
+    scheduled_start = models.CharField(max_length=40, blank=True, default='')
+    scheduled_end = models.CharField(max_length=40, blank=True, default='')
+    approval_status = models.CharField(max_length=20, default='approved', db_index=True)
+    rejection_reason = models.TextField(blank=True, default='')
+    previous_data = models.JSONField(default=dict, blank=True)
+    clicks_count = models.IntegerField(default=0)
+    views_count = models.IntegerField(default=0)
     applicants_count = models.IntegerField(default=0)
 
 
@@ -201,7 +221,14 @@ class EventItem(BaseModel):
     image = models.TextField(blank=True, default='')
     images = models.JSONField(default=list, blank=True)
     interested_count = models.IntegerField(default=0)
-    status = models.CharField(max_length=20, default='upcoming', db_index=True)
+    status = models.CharField(max_length=20, default='active', db_index=True)
+    scheduled_start = models.CharField(max_length=40, blank=True, default='')
+    scheduled_end = models.CharField(max_length=40, blank=True, default='')
+    approval_status = models.CharField(max_length=20, default='approved', db_index=True)
+    rejection_reason = models.TextField(blank=True, default='')
+    previous_data = models.JSONField(default=dict, blank=True)
+    clicks_count = models.IntegerField(default=0)
+    views_count = models.IntegerField(default=0)
 
 
 class OfferItem(BaseModel):
@@ -219,8 +246,15 @@ class OfferItem(BaseModel):
     city = models.CharField(max_length=120, db_index=True)
     category = models.CharField(max_length=120)
     image = models.TextField(blank=True, default='')
+    images = models.JSONField(default=list, blank=True)
     spotlight_type = models.CharField(max_length=30, default='spotlight')
     active = models.BooleanField(default=True, db_index=True)
+    status = models.CharField(max_length=20, default='active', db_index=True)
+    approval_status = models.CharField(max_length=20, default='approved', db_index=True)
+    rejection_reason = models.TextField(blank=True, default='')
+    previous_data = models.JSONField(default=dict, blank=True)
+    clicks_count = models.IntegerField(default=0)
+    views_count = models.IntegerField(default=0)
 
 
 class ReviewItem(BaseModel):
@@ -334,6 +368,8 @@ class NotificationItem(BaseModel):
     type = models.CharField(max_length=30, default='system')
     audience = models.CharField(max_length=30, default='all', db_index=True)
     user_external_id = models.CharField(max_length=64, blank=True, default='')
+    target_type = models.CharField(max_length=30, blank=True, default='', db_index=True)
+    target_id = models.CharField(max_length=64, blank=True, default='', db_index=True)
 
 
 class AnalyticsPoint(BaseModel):

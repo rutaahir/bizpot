@@ -268,3 +268,103 @@ export function formatVendorNotification(
   }
   return { title: n.title, message: n.message, locked: false };
 }
+
+export function getTrialStatus(
+  joinedDate: string | undefined,
+  trialDays: number,
+  trialEnabled: boolean
+): { inTrial: boolean; daysRemaining: number; totalTrialDays: number } {
+  const days = Math.max(0, Number(trialDays) || 0);
+  if (!trialEnabled || days <= 0 || !joinedDate) {
+    return { inTrial: false, daysRemaining: 0, totalTrialDays: days };
+  }
+  const parsed = new Date(joinedDate).getTime();
+  if (Number.isNaN(parsed)) {
+    return { inTrial: false, daysRemaining: 0, totalTrialDays: days };
+  }
+  const elapsed = Math.max(0, Math.floor((Date.now() - parsed) / 86400000));
+  const remaining = Math.max(0, days - elapsed);
+  return {
+    inTrial: remaining > 0,
+    daysRemaining: remaining,
+    totalTrialDays: days,
+  };
+}
+
+/** Only 'active' and non-closed 'schedule' resources count toward used plan quota. */
+export function countsTowardQuota(status?: string, activeFallback = true, scheduledEnd?: string): boolean {
+  const s = (status || '').toLowerCase();
+  if (s === 'schedule' && scheduledEnd) {
+    const endMs = new Date(scheduledEnd).getTime();
+    if (!Number.isNaN(endMs) && Date.now() >= endMs) return false;
+  }
+  if (!s) return activeFallback;
+  return s === 'active' || s === 'schedule' || s === 'upcoming' || s === 'featured';
+}
+
+/** Public website visibility: must be Super Admin approved AND active (or within scheduled window). */
+export function isPubliclyVisibleItem(item: {
+  status?: string;
+  active?: boolean;
+  approvalStatus?: string;
+  scheduledStart?: string;
+  scheduledEnd?: string;
+}): boolean {
+  if (item.approvalStatus && item.approvalStatus !== 'approved') return false;
+  const s = (item.status || '').toLowerCase();
+  if (s === 'draft' || s === 'deactive' || s === 'deleted' || s === 'paused' || s === 'closed' || s === 'past') {
+    return false;
+  }
+  if (s === 'schedule') {
+    const now = Date.now();
+    if (item.scheduledStart) {
+      const start = new Date(item.scheduledStart).getTime();
+      if (!Number.isNaN(start) && now < start) return false;
+    }
+    if (item.scheduledEnd) {
+      const end = new Date(item.scheduledEnd).getTime();
+      if (!Number.isNaN(end) && now > end) return false;
+    }
+    return true;
+  }
+  if (s) return true;
+  return item.active !== false;
+}
+
+export function formatDateDDMMYYYY(value?: string): string {
+  if (!value) return '—';
+  const isoMatch = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const dd = String(parsed.getDate()).padStart(2, '0');
+  const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+  const yyyy = parsed.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+export function slugifyCompanyName(name?: string): string {
+  return (name || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+}
+
+export function getCompanyPath(listing?: { id?: string; slug?: string; name?: string } | null): string {
+  if (!listing) return '/listings';
+  const slug = (listing.slug || '').trim() || slugifyCompanyName(listing.name);
+  if (slug) return `/${slug}`;
+  return listing.id ? `/listings/${listing.id}` : '/listings';
+}
+
+export function getCompanyPathById(
+  listings: Array<{ id: string; slug?: string; name?: string }>,
+  listingId?: string
+): string {
+  if (!listingId) return '/listings';
+  const found = listings.find((l) => l.id === listingId);
+  return found ? getCompanyPath(found) : `/listings/${listingId}`;
+}

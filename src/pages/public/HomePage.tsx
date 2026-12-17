@@ -32,7 +32,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { formatINR, rankListingsForCity } from '../../utils/bizpotRules';
+import { formatINR, getCompanyPathById, rankListingsForCity } from '../../utils/bizpotRules';
 import { Badge, Button, CategoryIcon } from '../../components/ui/Primitives';
 import { SafeImage } from '../../components/ui/Overlays';
 import { ListingCard } from '../../components/ui/ListingCard';
@@ -647,8 +647,8 @@ export function HomePage() {
                             src={stickerSrc}
                             alt={cat.name}
                             className={`w-full h-full ${cat.id === 'cat-restaurants'
-                                ? 'object-cover rounded-xl shadow-sm'
-                                : 'object-contain drop-shadow-xs'
+                              ? 'object-cover rounded-xl shadow-sm'
+                              : 'object-contain drop-shadow-xs'
                               }`}
                           />
                         ) : (
@@ -844,7 +844,7 @@ export function HomePage() {
                       </div>
                       <div className="flex items-center justify-between pt-3 border-t border-[#EBE4DA]">
                         <span className="font-mono-num text-xs font-bold text-[#E2682B]">Code: {offer.code}</span>
-                        <Link to={`/listings/${offer.listingId}`} className="text-xs font-semibold text-[#1E2A5E] hover:text-[#E2682B]">
+                        <Link to={getCompanyPathById(listings, offer.listingId)} className="text-xs font-semibold text-[#1E2A5E] hover:text-[#E2682B]">
                           View offer &rarr;
                         </Link>
                       </div>
@@ -992,137 +992,137 @@ export function HomePage() {
                 </div>
               </div>
             ) : (
-            <div className="relative pt-3">
-              <button
-                type="button"
-                onClick={() =>
-                  setEvtCarIdx((i) => (i - 1 + Math.max(cityEvents.length, 1)) % Math.max(cityEvents.length, 1))
-                }
-                aria-label="Previous events"
-                className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setEvtCarIdx((i) => (i + 1) % Math.max(cityEvents.length, 1))
-                }
-                aria-label="Next events"
-                className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
+              <div className="relative pt-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEvtCarIdx((i) => (i - 1 + Math.max(cityEvents.length, 1)) % Math.max(cityEvents.length, 1))
+                  }
+                  aria-label="Previous events"
+                  className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEvtCarIdx((i) => (i + 1) % Math.max(cityEvents.length, 1))
+                  }
+                  aria-label="Next events"
+                  className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
 
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch overflow-hidden py-4 px-1">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  {Array.from({ length: Math.min(3, cityEvents.length) }).map((_, offset) => {
-                    const seqKey = evtCarIdx + offset;
-                    const ev = cityEvents[seqKey % cityEvents.length];
-                    if (!ev) return null;
-                    const isFeatured = offset === 1;
-                    const [dayOrMonth, secondPart] = ev.date.split(' ');
-                    const monthLabel = secondPart ? dayOrMonth : 'DEC';
-                    const dayLabel = secondPart || dayOrMonth || '20';
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch overflow-hidden py-4 px-1">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {Array.from({ length: Math.min(3, cityEvents.length) }).map((_, offset) => {
+                      const seqKey = evtCarIdx + offset;
+                      const ev = cityEvents[seqKey % cityEvents.length];
+                      if (!ev) return null;
+                      const isFeatured = offset === 1;
+                      const [dayOrMonth, secondPart] = ev.date.split(' ');
+                      const monthLabel = secondPart ? dayOrMonth : 'DEC';
+                      const dayLabel = secondPart || dayOrMonth || '20';
 
-                    return (
-                      <motion.div
-                        key={seqKey}
-                        layout
-                        initial={{ opacity: 0, x: 48 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -48 }}
-                        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-                        className={`h-full relative ${isFeatured ? 'lg:scale-[1.03] z-20' : 'z-10'}`}
-                      >
-                        <Tilt3DCard className="h-full relative">
-                          {isFeatured && (
-                            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-1 text-[11px] font-display font-bold shadow-[0_8px_20px_rgba(244,119,33,0.4)] whitespace-nowrap">
-                              <span>Featured Event</span>
-                            </div>
-                          )}
+                      return (
+                        <motion.div
+                          key={seqKey}
+                          layout
+                          initial={{ opacity: 0, x: 48 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: -48 }}
+                          transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+                          className={`h-full relative ${isFeatured ? 'lg:scale-[1.03] z-20' : 'z-10'}`}
+                        >
+                          <Tilt3DCard className="h-full relative">
+                            {isFeatured && (
+                              <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-1 text-[11px] font-display font-bold shadow-[0_8px_20px_rgba(244,119,33,0.4)] whitespace-nowrap">
+                                <span>Featured Event</span>
+                              </div>
+                            )}
 
-                          <article
-                            className={`h-full rounded-[24px] bg-white/96 backdrop-blur-xl p-3.5 flex flex-col justify-between transition-all ${isFeatured
+                            <article
+                              className={`h-full rounded-[24px] bg-white/96 backdrop-blur-xl p-3.5 flex flex-col justify-between transition-all ${isFeatured
                                 ? 'ring-2 ring-[#FF9B42] shadow-[0_26px_60px_-12px_rgba(244,119,33,0.3)]'
                                 : 'border border-white shadow-[0_20px_48px_-14px_rgba(23,45,104,0.16)]'
-                              }`}
-                          >
-                            <div>
-                              <div className="relative h-44 sm:h-48 rounded-[18px] overflow-hidden group">
-                                <SafeImage
-                                  src={ev.image}
-                                  alt={ev.title}
-                                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                />
-                                <div className="absolute inset-0 bg-gradient-to-t from-[#172D68]/55 via-transparent to-[#172D68]/20" />
+                                }`}
+                            >
+                              <div>
+                                <div className="relative h-44 sm:h-48 rounded-[18px] overflow-hidden group">
+                                  <SafeImage
+                                    src={ev.image}
+                                    alt={ev.title}
+                                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                  />
+                                  <div className="absolute inset-0 bg-gradient-to-t from-[#172D68]/55 via-transparent to-[#172D68]/20" />
 
-                                <div className="absolute top-3 left-3 rounded-xl bg-white/95 backdrop-blur-md px-2.5 py-1.5 text-center shadow-md border border-white min-w-[46px]">
-                                  <p className="text-[9px] font-display font-extrabold text-[#F47721] uppercase leading-none">
-                                    {monthLabel}
-                                  </p>
-                                  <p className="text-lg font-display font-extrabold text-[#172D68] leading-tight">
-                                    {dayLabel}
-                                  </p>
-                                </div>
+                                  <div className="absolute top-3 left-3 rounded-xl bg-white/95 backdrop-blur-md px-2.5 py-1.5 text-center shadow-md border border-white min-w-[46px]">
+                                    <p className="text-[9px] font-display font-extrabold text-[#F47721] uppercase leading-none">
+                                      {monthLabel}
+                                    </p>
+                                    <p className="text-lg font-display font-extrabold text-[#172D68] leading-tight">
+                                      {dayLabel}
+                                    </p>
+                                  </div>
 
-                                <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#172D68]/85 backdrop-blur-md text-white px-2.5 py-1 text-[10px] font-semibold shadow-sm">
-                                  <MapPin className="w-3 h-3 text-[#FF9B42]" />
-                                  <span>{ev.city}</span>
-                                </span>
-
-                                <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-md text-[#172D68] px-3 py-1 text-[10px] font-display font-bold shadow-md">
-                                  <Users className="w-3 h-3 text-[#F47721]" />
-                                  <span>{ev.interestedCount}+ Attendees</span>
-                                </span>
-                              </div>
-
-                              <div className="px-1.5 pt-3.5">
-                                <h3 className="text-base sm:text-lg font-display font-extrabold text-[#172D68] leading-snug line-clamp-1">
-                                  {ev.title}
-                                </h3>
-                                <p className="mt-1 text-xs text-[#5B6280] line-clamp-1">
-                                  {ev.description}
-                                </p>
-
-                                <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#5B6280]">
-                                  <span className="inline-flex items-center gap-1">
-                                    <Clock className="w-3.5 h-3.5 text-[#F47721]" />
-                                    <span>{ev.time}</span>
-                                  </span>
-                                  <span className="inline-flex items-center gap-1">
-                                    <MapPin className="w-3.5 h-3.5 text-[#F47721]" />
+                                  <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#172D68]/85 backdrop-blur-md text-white px-2.5 py-1 text-[10px] font-semibold shadow-sm">
+                                    <MapPin className="w-3 h-3 text-[#FF9B42]" />
                                     <span>{ev.city}</span>
                                   </span>
+
+                                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-md text-[#172D68] px-3 py-1 text-[10px] font-display font-bold shadow-md">
+                                    <Users className="w-3 h-3 text-[#F47721]" />
+                                    <span>{ev.interestedCount}+ Attendees</span>
+                                  </span>
+                                </div>
+
+                                <div className="px-1.5 pt-3.5">
+                                  <h3 className="text-base sm:text-lg font-display font-extrabold text-[#172D68] leading-snug line-clamp-1">
+                                    {ev.title}
+                                  </h3>
+                                  <p className="mt-1 text-xs text-[#5B6280] line-clamp-1">
+                                    {ev.description}
+                                  </p>
+
+                                  <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#5B6280]">
+                                    <span className="inline-flex items-center gap-1">
+                                      <Clock className="w-3.5 h-3.5 text-[#F47721]" />
+                                      <span>{ev.time}</span>
+                                    </span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <MapPin className="w-3.5 h-3.5 text-[#F47721]" />
+                                      <span>{ev.city}</span>
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
-                            </div>
 
-                            <div className="mt-4 pt-3 border-t border-[#EFE5D8] px-1.5 flex items-center justify-between gap-2">
-                              <Link
-                                to="/events"
-                                className="bp-btn-sheen inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-2 text-xs font-display font-bold shadow-[0_8px_18px_rgba(244,119,33,0.3)] hover:brightness-105 transition-all"
-                              >
-                                <span>{isFeatured ? 'Book Your Pass' : 'Register Now'}</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </Link>
+                              <div className="mt-4 pt-3 border-t border-[#EFE5D8] px-1.5 flex items-center justify-between gap-2">
+                                <Link
+                                  to="/events"
+                                  className="bp-btn-sheen inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-2 text-xs font-display font-bold shadow-[0_8px_18px_rgba(244,119,33,0.3)] hover:brightness-105 transition-all"
+                                >
+                                  <span>{isFeatured ? 'Book Your Pass' : 'Register Now'}</span>
+                                  <ArrowRight className="w-3.5 h-3.5" />
+                                </Link>
 
-                              <Link
-                                to="/events"
-                                className="inline-flex items-center gap-1 text-xs font-display font-bold text-[#172D68] hover:text-[#F47721] transition-colors"
-                              >
-                                <span>View Details</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </Link>
-                            </div>
-                          </article>
-                        </Tilt3DCard>
-                      </motion.div>
-                    );
-                  })}
-                </AnimatePresence>
+                                <Link
+                                  to="/events"
+                                  className="inline-flex items-center gap-1 text-xs font-display font-bold text-[#172D68] hover:text-[#F47721] transition-colors"
+                                >
+                                  <span>View Details</span>
+                                  <ArrowRight className="w-3.5 h-3.5" />
+                                </Link>
+                              </div>
+                            </article>
+                          </Tilt3DCard>
+                        </motion.div>
+                      );
+                    })}
+                  </AnimatePresence>
+                </div>
               </div>
-            </div>
             )}
 
             {/* Carousel Dots + View All Events Button */}
@@ -1289,134 +1289,134 @@ export function HomePage() {
                 </div>
               </div>
             ) : (
-            <div className="relative pt-3">
-              <button
-                type="button"
-                onClick={() =>
-                  setJobCarIdx((i) => (i - 1 + Math.max(cityJobs.length, 1)) % Math.max(cityJobs.length, 1))
-                }
-                aria-label="Previous jobs"
-                className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setJobCarIdx((i) => (i + 1) % Math.max(cityJobs.length, 1))
-                }
-                aria-label="Next jobs"
-                className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
+              <div className="relative pt-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setJobCarIdx((i) => (i - 1 + Math.max(cityJobs.length, 1)) % Math.max(cityJobs.length, 1))
+                  }
+                  aria-label="Previous jobs"
+                  className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setJobCarIdx((i) => (i + 1) % Math.max(cityJobs.length, 1))
+                  }
+                  aria-label="Next jobs"
+                  className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#172D68] shadow-[0_10px_24px_rgba(23,45,104,0.18)] border border-[#EBE4DA] items-center justify-center cursor-pointer transition-transform hover:scale-110"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch overflow-hidden py-4 px-1">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  {Array.from({ length: Math.min(4, cityJobs.length) }).map((_, offset) => {
-                    const seqKey = jobCarIdx + offset;
-                    const job = cityJobs[seqKey % cityJobs.length];
-                    if (!job) return null;
-                    const isPopular = offset === 1;
-                    const isFeatured = offset === 0;
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch overflow-hidden py-4 px-1">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {Array.from({ length: Math.min(4, cityJobs.length) }).map((_, offset) => {
+                      const seqKey = jobCarIdx + offset;
+                      const job = cityJobs[seqKey % cityJobs.length];
+                      if (!job) return null;
+                      const isPopular = offset === 1;
+                      const isFeatured = offset === 0;
 
-                    return (
-                      <motion.div
-                        key={seqKey}
-                        layout
-                        initial={{ opacity: 0, x: 48 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -48 }}
-                        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-                        className={`h-full relative ${isPopular ? 'lg:scale-[1.03] z-20' : 'z-10'}`}
-                      >
-                        <Tilt3DCard className="h-full relative">
-                          {isPopular && (
-                            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-1 text-[11px] font-display font-bold shadow-[0_8px_20px_rgba(244,119,33,0.4)] whitespace-nowrap">
-                              <span>Most Popular</span>
-                            </div>
-                          )}
+                      return (
+                        <motion.div
+                          key={seqKey}
+                          layout
+                          initial={{ opacity: 0, x: 48 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: -48 }}
+                          transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+                          className={`h-full relative ${isPopular ? 'lg:scale-[1.03] z-20' : 'z-10'}`}
+                        >
+                          <Tilt3DCard className="h-full relative">
+                            {isPopular && (
+                              <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#FF9B42] to-[#F47721] text-white px-4 py-1 text-[11px] font-display font-bold shadow-[0_8px_20px_rgba(244,119,33,0.4)] whitespace-nowrap">
+                                <span>Most Popular</span>
+                              </div>
+                            )}
 
-                          <article
-                            className={`relative overflow-hidden h-full rounded-[24px] bg-white/96 backdrop-blur-xl p-5 flex flex-col justify-between transition-all ${isPopular
+                            <article
+                              className={`relative overflow-hidden h-full rounded-[24px] bg-white/96 backdrop-blur-xl p-5 flex flex-col justify-between transition-all ${isPopular
                                 ? 'ring-2 ring-[#FF9B42] shadow-[0_26px_60px_-12px_rgba(244,119,33,0.28)]'
                                 : 'border border-white shadow-[0_18px_44px_-14px_rgba(23,45,104,0.14)]'
-                              }`}
-                          >
-                            <div
-                              aria-hidden="true"
-                              className="pointer-events-none absolute -right-4 bottom-6 w-28 h-28 rounded-2xl bg-gradient-to-br from-[#EEF2FC] to-[#FFF0DF]/60 opacity-55 rotate-6"
-                            />
+                                }`}
+                            >
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute -right-4 bottom-6 w-28 h-28 rounded-2xl bg-gradient-to-br from-[#EEF2FC] to-[#FFF0DF]/60 opacity-55 rotate-6"
+                              />
 
-                            <div className="relative z-10">
-                              <div className="flex items-center justify-between gap-2">
-                                {isFeatured ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF0DF] text-[#F47721] px-2.5 py-0.5 text-[10px] font-display font-bold">
-                                    Featured Job
+                              <div className="relative z-10">
+                                <div className="flex items-center justify-between gap-2">
+                                  {isFeatured ? (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF0DF] text-[#F47721] px-2.5 py-0.5 text-[10px] font-display font-bold">
+                                      Featured Job
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FC] text-[#172D68] px-2.5 py-0.5 text-[10px] font-display font-bold">
+                                      {job.postedDate}
+                                    </span>
+                                  )}
+
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ECF8F1] text-[#3E9B6B] px-2.5 py-0.5 text-[10px] font-bold">
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>{job.type}</span>
                                   </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FC] text-[#172D68] px-2.5 py-0.5 text-[10px] font-display font-bold">
-                                    {job.postedDate}
-                                  </span>
-                                )}
-
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[#ECF8F1] text-[#3E9B6B] px-2.5 py-0.5 text-[10px] font-bold">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  <span>{job.type}</span>
-                                </span>
-                              </div>
-
-                              <div className="mt-3.5 flex items-center gap-2.5">
-                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#172D68] to-[#203C85] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 shadow-xs">
-                                  {job.companyName.slice(0, 2).toUpperCase()}
                                 </div>
-                                <p className="text-xs font-semibold text-[#5B6280] truncate">
-                                  {job.companyName}
-                                </p>
+
+                                <div className="mt-3.5 flex items-center gap-2.5">
+                                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#172D68] to-[#203C85] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                                    {job.companyName.slice(0, 2).toUpperCase()}
+                                  </div>
+                                  <p className="text-xs font-semibold text-[#5B6280] truncate">
+                                    {job.companyName}
+                                  </p>
+                                </div>
+
+                                <h3 className="mt-3 text-lg font-display font-extrabold text-[#172D68] leading-snug line-clamp-1">
+                                  {job.title}
+                                </h3>
+
+                                <div className="mt-2.5 space-y-1.5 text-xs text-[#5B6280]">
+                                  <p className="flex items-center gap-1.5">
+                                    <MapPin className="w-3.5 h-3.5 text-[#172D68] shrink-0" />
+                                    <span className="truncate">{job.location}</span>
+                                  </p>
+                                  <p className="flex items-center gap-1.5">
+                                    <Briefcase className="w-3.5 h-3.5 text-[#172D68] shrink-0" />
+                                    <span>{job.experience}</span>
+                                  </p>
+                                  <p className="flex items-center gap-1.5 font-mono-num font-bold text-[#F47721]">
+                                    <IndianRupee className="w-3.5 h-3.5 shrink-0" />
+                                    <span>
+                                      {formatINR(job.salaryMin)} – {formatINR(job.salaryMax)}/mo
+                                    </span>
+                                  </p>
+                                </div>
                               </div>
 
-                              <h3 className="mt-3 text-lg font-display font-extrabold text-[#172D68] leading-snug line-clamp-1">
-                                {job.title}
-                              </h3>
-
-                              <div className="mt-2.5 space-y-1.5 text-xs text-[#5B6280]">
-                                <p className="flex items-center gap-1.5">
-                                  <MapPin className="w-3.5 h-3.5 text-[#172D68] shrink-0" />
-                                  <span className="truncate">{job.location}</span>
+                              <div className="relative z-10 mt-4 pt-3 border-t border-[#EFE5D8] flex items-center justify-between gap-3">
+                                <p className="text-[11px] text-[#5B6280] line-clamp-2 flex-1">
+                                  {job.description}
                                 </p>
-                                <p className="flex items-center gap-1.5">
-                                  <Briefcase className="w-3.5 h-3.5 text-[#172D68] shrink-0" />
-                                  <span>{job.experience}</span>
-                                </p>
-                                <p className="flex items-center gap-1.5 font-mono-num font-bold text-[#F47721]">
-                                  <IndianRupee className="w-3.5 h-3.5 shrink-0" />
-                                  <span>
-                                    {formatINR(job.salaryMin)} – {formatINR(job.salaryMax)}/mo
-                                  </span>
-                                </p>
+                                <Link
+                                  to="/jobs"
+                                  className="inline-flex items-center gap-1 text-xs font-display font-bold text-[#172D68] hover:text-[#F47721] transition-colors shrink-0"
+                                >
+                                  <span>View Details</span>
+                                  <ArrowRight className="w-3.5 h-3.5" />
+                                </Link>
                               </div>
-                            </div>
-
-                            <div className="relative z-10 mt-4 pt-3 border-t border-[#EFE5D8] flex items-center justify-between gap-3">
-                              <p className="text-[11px] text-[#5B6280] line-clamp-2 flex-1">
-                                {job.description}
-                              </p>
-                              <Link
-                                to="/jobs"
-                                className="inline-flex items-center gap-1 text-xs font-display font-bold text-[#172D68] hover:text-[#F47721] transition-colors shrink-0"
-                              >
-                                <span>View Details</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </Link>
-                            </div>
-                          </article>
-                        </Tilt3DCard>
-                      </motion.div>
-                    );
-                  })}
-                </AnimatePresence>
+                            </article>
+                          </Tilt3DCard>
+                        </motion.div>
+                      );
+                    })}
+                  </AnimatePresence>
+                </div>
               </div>
-            </div>
             )}
 
             {/* Bottom Deep-Navy Stats & Post a Job Banner */}

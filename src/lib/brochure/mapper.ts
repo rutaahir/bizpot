@@ -9,6 +9,7 @@ import type {
 } from '../../data/types';
 import { DEFAULT_SECTIONS_ORDER } from './config';
 import type { BrochureDocumentRecord, BrochureOverrides, BrochureTheme } from './types';
+import { getCompanyPath } from '../../utils/bizpotRules';
 
 export const DEFAULT_BROCHURE_THEME: BrochureTheme = {
   templateId: 'royal-heritage',
@@ -34,7 +35,7 @@ export function buildOverridesFromProfile(params: {
 }): BrochureOverrides {
   const { listing, category, services, products, offers, reviews, events } = params;
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://bizpot.in';
-  const publicUrl = listing ? `${origin}/listings/${listing.id}` : origin;
+  const publicUrl = listing ? `${origin}${getCompanyPath(listing)}` : origin;
   const socials = (listing?.socials || {}) as Record<string, string | undefined>;
   const mapQuery = encodeURIComponent(
     [listing?.name, listing?.address, listing?.area, listing?.city, 'India'].filter(Boolean).join(', ')

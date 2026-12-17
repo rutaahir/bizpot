@@ -250,6 +250,7 @@ class ListingViewSet(BizpotBaseViewSet):
                 vendor.user.status = vendor.status
                 vendor.user.save(update_fields=['status'])
 
+        NotificationItem.objects.filter(audience='admin', target_type='listing', target_id=listing.external_id).delete()
         NotificationItem.objects.create(
             external_id=_gen_ext_id('not'),
             title=f"Listing {'Verified' if listing.is_verified else 'Unverified'}: {listing.name}",
@@ -297,6 +298,8 @@ class ListingViewSet(BizpotBaseViewSet):
                 vendor.user.status = vendor.status
                 vendor.user.save(update_fields=['status'])
 
+        if listing.status in ('approved', 'rejected'):
+            NotificationItem.objects.filter(audience='admin', target_type='listing', target_id=listing.external_id).delete()
         log_audit(
             'Super Admin',
             'Super Admin',
@@ -330,10 +333,79 @@ def _enforce_vendor_plan_limit(request, vendor_id: str, model_cls, limit_key: st
         })
 
 
-class ServiceItemViewSet(BizpotBaseViewSet):
+def _sync_admin_approval_notification(kind: str, obj, is_edit: bool = False):
+    ext_id = getattr(obj, 'external_id', '')
+    if not ext_id:
+        return
+    NotificationItem.objects.filter(audience='admin', target_type=kind, target_id=ext_id).delete()
+    if getattr(obj, 'approval_status', '') == 'pending':
+        label = kind.title()
+        action_word = 'Edited' if is_edit else 'New'
+        title_val = getattr(obj, 'title', '') or getattr(obj, 'name', '') or ext_id
+        NotificationItem.objects.create(
+            external_id=_gen_ext_id('not'),
+            title=f'{action_word} {label} Pending Approval',
+            message=f'"{title_val}" requires Super Admin review before going live.',
+            time_label='Just now',
+            read=False,
+            type='approval',
+            audience='admin',
+            target_type=kind,
+            target_id=ext_id,
+        )
+
+
+class ApprovalTrackedMixin:
+    approval_kind = ''
+    snapshot_fields = ()
+
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        obj = serializer.instance
+        _sync_admin_approval_notification(self.approval_kind, obj, is_edit=False)
+
+    def perform_update(self, serializer):
+        old_obj = self.get_object()
+        old_approval = getattr(old_obj, 'approval_status', 'approved')
+        new_approval = serializer.validated_data.get('approval_status', old_approval)
+
+        if new_approval == 'pending':
+            if not getattr(old_obj, 'previous_data', None):
+                old_data = self.get_serializer(old_obj).data
+                snapshot = {k: old_data.get(k) for k in self.snapshot_fields if k in old_data}
+                obj = serializer.save(previous_data=snapshot)
+            else:
+                obj = serializer.save()
+            _sync_admin_approval_notification(self.approval_kind, obj, is_edit=bool(obj.previous_data))
+        elif new_approval == 'approved':
+            obj = serializer.save(previous_data={})
+            _sync_admin_approval_notification(self.approval_kind, obj, is_edit=False)
+        else:
+            obj = serializer.save()
+            _sync_admin_approval_notification(self.approval_kind, obj, is_edit=False)
+
+    @action(detail=True, methods=['post'])
+    def track_click(self, request, pk=None):
+        from django.db.models import F
+        obj = self.get_object()
+        type(obj).objects.filter(pk=obj.pk).update(
+            clicks_count=F('clicks_count') + 1,
+            views_count=F('views_count') + 1,
+        )
+        obj.refresh_from_db(fields=['clicks_count', 'views_count'])
+        return Response({
+            'success': True,
+            'clicksCount': obj.clicks_count,
+            'viewsCount': obj.views_count,
+        })
+
+
+class ServiceItemViewSet(ApprovalTrackedMixin, BizpotBaseViewSet):
     queryset = ServiceItem.objects.all()
     serializer_class = ServiceItemSerializer
     ext_prefix = 'srv'
+    approval_kind = 'service'
+    snapshot_fields = ('title', 'category', 'description', 'price', 'duration', 'image', 'images', 'status')
     filterset_fields = ['vendor_external_id', 'listing_external_id', 'category', 'active']
     search_fields = ['title', 'category', 'description']
 
@@ -343,10 +415,12 @@ class ServiceItemViewSet(BizpotBaseViewSet):
         super().perform_create(serializer)
 
 
-class ProductItemViewSet(BizpotBaseViewSet):
+class ProductItemViewSet(ApprovalTrackedMixin, BizpotBaseViewSet):
     queryset = ProductItem.objects.all()
     serializer_class = ProductItemSerializer
     ext_prefix = 'prd'
+    approval_kind = 'product'
+    snapshot_fields = ('title', 'category', 'description', 'price', 'originalPrice', 'images', 'city', 'status', 'inStock')
     filterset_fields = ['vendor_external_id', 'listing_external_id', 'category', 'in_stock', 'city']
     search_fields = ['title', 'category', 'description']
 
@@ -356,10 +430,12 @@ class ProductItemViewSet(BizpotBaseViewSet):
         super().perform_create(serializer)
 
 
-class JobItemViewSet(BizpotBaseViewSet):
+class JobItemViewSet(ApprovalTrackedMixin, BizpotBaseViewSet):
     queryset = JobItem.objects.all()
     serializer_class = JobItemSerializer
     ext_prefix = 'job'
+    approval_kind = 'job'
+    snapshot_fields = ('title', 'type', 'location', 'salaryMin', 'salaryMax', 'experience', 'description', 'skills', 'status', 'scheduledStart', 'scheduledEnd')
     filterset_fields = ['vendor_external_id', 'listing_external_id', 'type', 'status', 'location']
     search_fields = ['title', 'company_name', 'location', 'description']
 
@@ -369,10 +445,12 @@ class JobItemViewSet(BizpotBaseViewSet):
         super().perform_create(serializer)
 
 
-class EventItemViewSet(BizpotBaseViewSet):
+class EventItemViewSet(ApprovalTrackedMixin, BizpotBaseViewSet):
     queryset = EventItem.objects.all()
     serializer_class = EventItemSerializer
     ext_prefix = 'evt'
+    approval_kind = 'event'
+    snapshot_fields = ('title', 'category', 'date', 'time', 'venue', 'city', 'price', 'description', 'image', 'images', 'status', 'scheduledStart', 'scheduledEnd')
     filterset_fields = ['vendor_external_id', 'listing_external_id', 'category', 'city', 'status']
     search_fields = ['title', 'organizer_name', 'venue', 'city']
 
@@ -390,10 +468,12 @@ class EventItemViewSet(BizpotBaseViewSet):
         return Response({'success': True, 'interestedCount': evt.interested_count})
 
 
-class OfferItemViewSet(BizpotBaseViewSet):
+class OfferItemViewSet(ApprovalTrackedMixin, BizpotBaseViewSet):
     queryset = OfferItem.objects.all()
     serializer_class = OfferItemSerializer
     ext_prefix = 'off'
+    approval_kind = 'offer'
+    snapshot_fields = ('title', 'subtitle', 'badge', 'discountText', 'code', 'validUntil', 'city', 'category', 'image', 'images', 'spotlightType', 'status')
     filterset_fields = ['vendor_external_id', 'listing_external_id', 'city', 'category', 'spotlight_type', 'active']
     search_fields = ['title', 'subtitle', 'vendor_name', 'code']
 
@@ -661,6 +741,48 @@ class PaymentRecordViewSet(BizpotBaseViewSet):
         log_audit(vendor.business_name if vendor else vendor_id, 'Vendor', f'Purchased {plan.name} ({cycle})', payment.invoice_no, 'info')
         return Response({'success': True, 'data': PaymentRecordSerializer(payment).data}, status=201)
 
+    @action(detail=False, methods=['post'])
+    def purchase_user_plan(self, request):
+        user_id = request.data.get('userId', 'usr-1')
+        user_name = request.data.get('userName', 'Member')
+        plan_id = request.data.get('planId')
+        cycle = request.data.get('billingCycle', 'Monthly')
+        amount = float(request.data.get('amount', 0))
+        method = request.data.get('method', 'UPI')
+
+        plan = SubscriptionPlan.objects.filter(external_id=plan_id).first()
+        if not plan:
+            return Response({'success': False, 'message': 'Plan not found'}, status=404)
+
+        days = 365 if cycle == 'Yearly' else (180 if cycle == 'Half-Yearly' else (90 if cycle == 'Quarterly' else 30))
+        valid_until = (datetime.date.today() + datetime.timedelta(days=days)).isoformat()
+
+        payment = PaymentRecord.objects.create(
+            external_id=_gen_ext_id('pay'),
+            invoice_no=f"INV-USR-{int(time.time()) % 10000:04d}",
+            vendor_external_id=user_id,
+            vendor_name=user_name,
+            plan_name=plan.name,
+            billing_cycle=cycle,
+            amount=amount,
+            date=datetime.date.today().isoformat(),
+            method=method,
+            status='Paid',
+        )
+
+        NotificationItem.objects.create(
+            external_id=_gen_ext_id('not'),
+            title=f'{plan.name} membership activated!',
+            message=f'Your {cycle} user membership is active until {valid_until}.',
+            time_label='Just now',
+            read=False,
+            type='plan',
+            audience='user',
+            user_external_id=user_id,
+        )
+        log_audit(user_name, 'User', f'Purchased {plan.name} ({cycle})', payment.invoice_no, 'info')
+        return Response({'success': True, 'data': PaymentRecordSerializer(payment).data}, status=201)
+
 
 class SavedSearchAlertViewSet(BizpotBaseViewSet):
     queryset = SavedSearchAlert.objects.all()
@@ -835,12 +957,37 @@ def _check_vendor_brochure_access(vendor_id: str, request):
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    if vendor and vendor.plan and isinstance(vendor.plan.features, dict):
+        if vendor.plan.features.get('brochureDownload') is False:
+            return vendor, 'free', False, Response(
+                {'success': False, 'code': 'PLAN_REQUIRED', 'message': 'Brochure Studio is not enabled on your current plan. Upgrade to unlock.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
     if 'platinum' in plan_slug:
         return vendor, 'platinum', True, None
     if 'gold' in plan_slug:
         return vendor, 'gold', True, None
     if 'starter' in plan_slug or 'silver' in plan_slug or (vendor and vendor.plan_id):
         return vendor, 'silver', True, None
+
+    # Check global free trial from SiteSettings.extra_config
+    try:
+        from apps.cms.models import SiteSettings
+        site_cfg = SiteSettings.objects.first()
+        ec = (site_cfg.extra_config or {}) if site_cfg else {}
+        trial_enabled = ec.get('trialEnabled', True) is not False
+        vendor_trial_days = int(ec.get('vendorTrialDays', 14) or 0)
+        if trial_enabled and vendor_trial_days > 0 and vendor:
+            app_user = AppUser.objects.filter(external_id=vendor.user_external_id).first()
+            joined_str = (app_user.joined_date if app_user else '') or ''
+            if joined_str:
+                joined_dt = datetime.date.fromisoformat(joined_str[:10])
+                elapsed = max(0, (datetime.date.today() - joined_dt).days)
+                if elapsed < vendor_trial_days:
+                    return vendor, 'platinum', True, None
+    except Exception:
+        pass
 
     return vendor, 'free', False, Response(
         {

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { DemoRole } from '../../data/types';
+import { getCompanyPath } from '../../utils/bizpotRules';
 import { Button, Badge } from '../ui/Primitives';
 import { ConfettiOverlay, Drawer, EmptyState, LottieSticker, Modal, SafeImage, ToastContainer } from '../ui/Overlays';
 
@@ -123,7 +124,7 @@ function GlobalSearchModal() {
                 onClick={() => {
                   addRecentSearch(l.name);
                   setSearchOpen(false);
-                  navigate(`/listings/${l.id}`);
+                  navigate(getCompanyPath(l));
                 }}
                 className="w-full flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white border border-[#EBE4DA] hover:border-[#E2682B]/40 text-left cursor-pointer transition-colors"
               >
@@ -433,7 +434,7 @@ function RecentlyViewedDrawer() {
             l ? (
               <Link
                 key={l.id}
-                to={`/listings/${l.id}`}
+                to={getCompanyPath(l)}
                 onClick={() => setRecentlyViewedOpen(false)}
                 className="flex items-center gap-3.5 p-3 rounded-2xl bg-white border border-[#EBE4DA] hover:border-[#E2682B]/40 transition-colors"
               >
@@ -510,7 +511,7 @@ function CompareDrawer() {
                   <div key={item.id} className="bp-card rounded-2xl p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <Link
-                        to={`/listings/${item.id}`}
+                        to={getCompanyPath(item)}
                         onClick={() => setCompareDrawerOpen(false)}
                         className="font-display font-bold text-[#1E2A5E] hover:text-[#E2682B]"
                       >

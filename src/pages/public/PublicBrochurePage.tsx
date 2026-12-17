@@ -6,6 +6,7 @@ import { A4_W, buildBrochurePages } from '../../components/brochure/BrochureTemp
 import { exportBrochureToPdf } from '../../lib/brochure/pdf';
 import { DEFAULT_SECTIONS_ORDER } from '../../lib/brochure/config';
 import { DEFAULT_BROCHURE_THEME } from '../../lib/brochure/mapper';
+import { getCompanyPath } from '../../utils/bizpotRules';
 import type { BrochureDocumentRecord } from '../../lib/brochure/types';
 import { Button } from '../../components/ui/Primitives';
 
@@ -110,7 +111,7 @@ export function PublicBrochurePage() {
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
-              to={doc.listingId ? `/listings/${doc.listingId}` : '/'}
+              to={doc.listingId ? getCompanyPath({ id: doc.listingId, name: doc.overrides?.cover?.businessName }) : '/'}
               className="p-2 rounded-xl bg-white/10 hover:bg-white/20 transition-colors"
               title="Back to BizPot listing"
             >

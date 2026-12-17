@@ -83,6 +83,8 @@ interface BrochureStudioProps {
   reviews: ReviewItem[];
   events: EventItem[];
   planTier: BrochurePlanTier;
+  allowedTemplatesFromPlan?: BrochureTemplateId[];
+  brochureDownloadEnabled?: boolean;
   onUpgrade: () => void;
   onToast: (title: string, description?: string, variant?: 'success' | 'error' | 'info' | 'warning') => void;
 }
@@ -206,11 +208,26 @@ export function BrochureStudio({
   reviews,
   events,
   planTier,
+  allowedTemplatesFromPlan,
+  brochureDownloadEnabled = true,
   onUpgrade,
   onToast,
 }: BrochureStudioProps) {
-  const limits = BROCHURE_PLAN_LIMITS[planTier] || BROCHURE_PLAN_LIMITS.free;
-  const isLocked = planTier === 'free';
+  const baseLimits = BROCHURE_PLAN_LIMITS[planTier] || BROCHURE_PLAN_LIMITS.free;
+  const effectiveAllowedTemplates = useMemo(() => {
+    if (!brochureDownloadEnabled || planTier === 'free') return [] as BrochureTemplateId[];
+    if (Array.isArray(allowedTemplatesFromPlan)) return allowedTemplatesFromPlan;
+    return baseLimits.allowedTemplates;
+  }, [brochureDownloadEnabled, planTier, allowedTemplatesFromPlan, baseLimits.allowedTemplates]);
+
+  const limits = useMemo(
+    () => ({
+      ...baseLimits,
+      allowedTemplates: effectiveAllowedTemplates,
+    }),
+    [baseLimits, effectiveAllowedTemplates]
+  );
+  const isLocked = planTier === 'free' || !brochureDownloadEnabled;
 
   const initialFallback = useMemo(
     () =>
@@ -403,6 +420,29 @@ export function BrochureStudio({
   useEffect(() => {
     if (pageIdx >= renderedPages.length) setPageIdx(Math.max(0, renderedPages.length - 1));
   }, [renderedPages.length, pageIdx]);
+
+  // If the vendor's plan restricts brochure templates, ensure active template is permitted
+  useEffect(() => {
+    if (
+      !isLocked &&
+      effectiveAllowedTemplates.length > 0 &&
+      !effectiveAllowedTemplates.includes(doc.theme.templateId)
+    ) {
+      const fallbackId = effectiveAllowedTemplates[0];
+      const meta = BROCHURE_TEMPLATES.find((t) => t.id === fallbackId);
+      setDoc((prev) => ({
+        ...prev,
+        templateId: fallbackId,
+        theme: {
+          ...prev.theme,
+          templateId: fallbackId,
+          primaryColor: meta?.defaultPrimary || prev.theme.primaryColor,
+          accentColor: meta?.defaultAccent || prev.theme.accentColor,
+          fontPairing: meta?.defaultFontPairing || prev.theme.fontPairing,
+        },
+      }));
+    }
+  }, [isLocked, effectiveAllowedTemplates, doc.theme.templateId]);
 
   const completion = useMemo(() => computeCompletion(doc), [doc]);
 

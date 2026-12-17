@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  Bell,
   Bookmark,
   Briefcase,
   CheckCircle2,
   Clock,
+  CreditCard,
+  Crown,
   Download,
   Edit3,
   ExternalLink,
@@ -15,13 +16,16 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldCheck,
+  Sparkles,
   Star,
   Trash2,
   User,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { apiDelete, apiPost } from '../../api/client';
-import { rankListingsForCity } from '../../utils/bizpotRules';
+import { formatINR, getCompanyPathById, getTrialStatus, rankListingsForCity } from '../../utils/bizpotRules';
+import type { SubscriptionPlan } from '../../data/types';
 import { DashboardLayout, type DashboardNavItem } from '../../layouts/DashboardLayout';
 import {
   Badge,
@@ -57,12 +61,14 @@ export function UserDashboard() {
     addSavedAlert,
     toggleSavedAlert,
     deleteSavedAlert,
-    notifications,
-    markNotificationRead,
-    markAllNotificationsRead,
     currentUserId,
     authLogout,
     categories,
+    plans,
+    payments,
+    purchaseUserPlan,
+    siteSettings,
+    users,
     addToast,
   } = useApp();
 
@@ -86,12 +92,48 @@ export function UserDashboard() {
   const [resumePreview, setResumePreview] = useState<{ name: string; url: string; jobTitle: string } | null>(null);
   // Inquiries filter
   const [inqFilter, setInqFilter] = useState<'All' | 'New' | 'Contacted' | 'Closed'>('All');
+  const [inqSearch, setInqSearch] = useState('');
   // New Search Alert modal
   const [alertModalOpen, setAlertModalOpen] = useState(false);
   const [alertForm, setAlertForm] = useState({ name: '', query: '', city: selectedCity === 'All Cities' ? 'Ahmedabad' : selectedCity, category: 'All', frequency: 'Daily' as 'Instant' | 'Daily' | 'Weekly' });
   // Change password state
   const [pwForm, setPwForm] = useState({ current: '', next: '' });
   const [pwSaving, setPwSaving] = useState(false);
+  // User Membership Plans state
+  const [billingCycle, setBillingCycle] = useState<'Monthly' | 'Quarterly' | 'Half-Yearly' | 'Yearly'>('Monthly');
+  const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
+  const [payMethod, setPayMethod] = useState<'UPI' | 'Credit / Debit Card' | 'NetBanking'>('UPI');
+  const [purchasingPlan, setPurchasingPlan] = useState(false);
+
+  const userPlans = useMemo(
+    () => plans.filter((p) => p.status === 'active' && p.targetAudience === 'Guest user'),
+    [plans]
+  );
+  const myUserPayments = useMemo(
+    () => payments.filter((p) => p.vendorId === currentUserId),
+    [payments, currentUserId]
+  );
+  const latestPaidUserPayment = useMemo(
+    () => myUserPayments.find((p) => p.status === 'Paid') || null,
+    [myUserPayments]
+  );
+  const activeUserPlan = useMemo(
+    () =>
+      latestPaidUserPayment
+        ? userPlans.find((p) => p.name === latestPaidUserPayment.planName) || null
+        : null,
+    [latestPaidUserPayment, userPlans]
+  );
+  const currentUserRecord = useMemo(() => users.find((u) => u.id === currentUserId), [users, currentUserId]);
+  const userTrial = useMemo(() => {
+    const ec = (siteSettings?.extra_config || {}) as Record<string, any>;
+    return getTrialStatus(
+      currentUserRecord?.joinedDate,
+      Number(ec.userTrialDays ?? 7),
+      ec.trialEnabled !== false
+    );
+  }, [currentUserRecord?.joinedDate, siteSettings?.extra_config]);
+  const userInTrial = !activeUserPlan && !latestPaidUserPayment && userTrial.inTrial;
 
   const myInquiries = useMemo(
     () => inquiries.filter((i) => i.userId === currentUserId),
@@ -117,9 +159,6 @@ export function UserDashboard() {
     () => rankListingsForCity(listings.filter((l) => l.status === 'approved'), selectedCity, 3).items,
     [listings, selectedCity]
   );
-  const userNotifs = notifications.filter(
-    (n) => (n.audience === 'user' || n.audience === 'all') && (!n.userId || n.userId === currentUserId)
-  );
 
   const navItems: DashboardNavItem[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -130,7 +169,7 @@ export function UserDashboard() {
     { id: 'applications', label: 'My Job Applications', icon: Briefcase, badge: myApps.length },
     { id: 'reviews', label: 'My Reviews', icon: Star, badge: myReviews.length },
     { id: 'alerts', label: 'Saved Search Alerts', icon: Search, badge: savedAlerts.length },
-    { id: 'notifications', label: 'Notifications', icon: Bell, badge: userNotifs.filter((n) => !n.read).length },
+    { id: 'plans', label: 'My Plan & Membership', icon: Crown, badge: activeUserPlan?.name || (userInTrial ? `Trial (${userTrial.daysRemaining}d)` : 'Free') },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -252,31 +291,149 @@ export function UserDashboard() {
       )}
 
       {/* MY PROFILE */}
-      {activeTab === 'profile' && (
-        <div className="max-w-2xl bp-card rounded-[24px] p-6 sm:p-7">
-          <h2 className="text-lg font-display font-bold text-[#1E2A5E] mb-5">Personal Information</h2>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              updateUserProfile(profileForm);
-              addToast('Profile saved', 'Your account details have been updated.', 'success');
-            }}
-            className="space-y-4"
-          >
-            <div className="grid sm:grid-cols-2 gap-4">
-              <Input label="First Name" value={profileForm.firstName} onChange={(e) => setProfileForm({ ...profileForm, firstName: e.target.value })} required />
-              <Input label="Last Name" value={profileForm.lastName} onChange={(e) => setProfileForm({ ...profileForm, lastName: e.target.value })} required />
+      {activeTab === 'profile' && (() => {
+        const profileFields = [
+          profileForm.firstName,
+          profileForm.lastName,
+          profileForm.email,
+          profileForm.phone,
+          profileForm.city,
+          profileForm.bio,
+        ];
+        const filledCount = profileFields.filter((v) => String(v || '').trim().length > 0).length;
+        const pct = Math.round((filledCount / profileFields.length) * 100);
+        const initials = `${(profileForm.firstName || 'U')[0]}${(profileForm.lastName || '')[0] || ''}`.toUpperCase();
+
+        return (
+          <div className="space-y-6">
+            {/* Executive Profile Header Banner */}
+            <div
+              className="rounded-[26px] p-6 sm:p-7 text-white shadow-lg relative overflow-hidden"
+              style={{ background: 'linear-gradient(135deg, #1E2A5E 0%, #27377A 58%, #1E2A5E 100%)' }}
+            >
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-5">
+                <div className="flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#E2682B] to-[#F2B33D] text-white font-display font-extrabold text-xl flex items-center justify-center shadow-lg shrink-0">
+                    {initials}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-xl sm:text-2xl font-display font-bold text-white">
+                        {profileForm.firstName} {profileForm.lastName}
+                      </h2>
+                      <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-[#F2B33D] text-[11px] font-bold">
+                        {activeUserPlan ? activeUserPlan.name : userInTrial ? `Trial (${userTrial.daysRemaining}d)` : 'Free Explorer'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-white/75 mt-1">
+                      {profileForm.email} · {profileForm.city || 'India'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 text-center">
+                  <div className="px-4 py-2 rounded-2xl bg-white/10">
+                    <p className="text-lg font-display font-bold text-white">{bookmarks.length}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-white/70">Bookmarks</p>
+                  </div>
+                  <div className="px-4 py-2 rounded-2xl bg-white/10">
+                    <p className="text-lg font-display font-bold text-white">{myInquiries.length}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-white/70">Inquiries</p>
+                  </div>
+                  <div className="px-4 py-2 rounded-2xl bg-white/10">
+                    <p className="text-lg font-display font-bold text-white">{myApps.length}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-white/70">Applied</p>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="grid sm:grid-cols-2 gap-4">
-              <Input label="Email" type="email" value={profileForm.email} onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })} required />
-              <Input label="Phone" value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} required />
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left: Personal Info Form */}
+              <div className="lg:col-span-8 bp-card rounded-[24px] p-6 sm:p-7">
+                <div className="flex items-center justify-between mb-5 pb-3 border-b border-[#F0EAE1]">
+                  <div>
+                    <h3 className="text-base font-display font-bold text-[#1E2A5E]">Personal Information</h3>
+                    <p className="text-xs text-[#5B6280]">Keep your contact details updated for faster vendor replies.</p>
+                  </div>
+                  <Badge variant="navy">{pct}% Complete</Badge>
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    updateUserProfile(profileForm);
+                    addToast('Profile saved', 'Your account details have been updated.', 'success');
+                  }}
+                  className="space-y-4"
+                >
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <Input label="First Name" value={profileForm.firstName} onChange={(e) => setProfileForm({ ...profileForm, firstName: e.target.value })} required />
+                    <Input label="Last Name" value={profileForm.lastName} onChange={(e) => setProfileForm({ ...profileForm, lastName: e.target.value })} required />
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <Input label="Email" type="email" value={profileForm.email} onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })} required />
+                    <Input label="Phone" value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} required />
+                  </div>
+                  <Input label="Primary City" value={profileForm.city} onChange={(e) => setProfileForm({ ...profileForm, city: e.target.value })} />
+                  <Textarea label="Short Bio" rows={3} value={profileForm.bio} onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })} />
+                  <div className="pt-2 flex justify-end">
+                    <Button type="submit" variant="primary">Save Changes</Button>
+                  </div>
+                </form>
+              </div>
+
+              {/* Right: Account Snapshot */}
+              <div className="lg:col-span-4 space-y-4">
+                <div className="bp-card rounded-[24px] p-6 space-y-4">
+                  <h3 className="text-sm font-display font-bold text-[#1E2A5E]">Profile Completeness</h3>
+                  <div className="w-full h-2.5 rounded-full bg-[#F0EAE1] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#E2682B] to-[#F2B33D] transition-all"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-[#5B6280]">
+                    {pct === 100
+                      ? 'Your profile is 100% complete and ready for instant inquiries & job applications.'
+                      : 'Complete all fields so vendors and employers can reach you effortlessly.'}
+                  </p>
+                  <div className="pt-3 border-t border-[#F0EAE1] space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setTab('plans')}
+                      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#FFFBF6] hover:bg-[#FFF3E6] border border-[#EBE4DA] text-xs font-semibold text-[#1E2A5E] transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Crown className="w-4 h-4 text-[#E2682B]" /> Manage Membership
+                      </span>
+                      <span className="text-[#E2682B]">&rarr;</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('bookmarks')}
+                      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#FFFBF6] hover:bg-[#FFF3E6] border border-[#EBE4DA] text-xs font-semibold text-[#1E2A5E] transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Bookmark className="w-4 h-4 text-[#1E2A5E]" /> Saved Bookmarks ({bookmarks.length})
+                      </span>
+                      <span className="text-[#8E94AC]">&rarr;</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('settings')}
+                      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#FFFBF6] hover:bg-[#FFF3E6] border border-[#EBE4DA] text-xs font-semibold text-[#1E2A5E] transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Settings className="w-4 h-4 text-[#5B6280]" /> Security &amp; Preferences
+                      </span>
+                      <span className="text-[#8E94AC]">&rarr;</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
-            <Input label="Primary City" value={profileForm.city} onChange={(e) => setProfileForm({ ...profileForm, city: e.target.value })} />
-            <Textarea label="Short Bio" value={profileForm.bio} onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })} />
-            <Button type="submit" variant="primary">Save Changes</Button>
-          </form>
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* BOOKMARKS */}
       {activeTab === 'bookmarks' && (
@@ -311,69 +468,123 @@ export function UserDashboard() {
 
       {/* MY INQUIRIES */}
       {activeTab === 'inquiries' && (() => {
-        const filteredInq = inqFilter === 'All' ? myInquiries : myInquiries.filter((i) => i.status === inqFilter);
+        const q = inqSearch.trim().toLowerCase();
+        const filteredInq = myInquiries.filter((i) => {
+          const matchesStatus = inqFilter === 'All' || i.status === inqFilter;
+          const matchesQuery =
+            !q ||
+            i.listingName.toLowerCase().includes(q) ||
+            i.subject.toLowerCase().includes(q) ||
+            i.message.toLowerCase().includes(q);
+          return matchesStatus && matchesQuery;
+        });
         return (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5">
-              {(['All', 'New', 'Contacted', 'Closed'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setInqFilter(st)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
-                    inqFilter === st
-                      ? 'bg-[#1E2A5E] text-white'
-                      : 'bg-white border border-[#EBE4DA] text-[#5B6280] hover:text-[#1E2A5E]'
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
+        <div className="space-y-5">
+          {/* Filter + Search Header */}
+          <div className="bp-card rounded-[22px] p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(['All', 'New', 'Contacted', 'Closed'] as const).map((st) => {
+                const count = st === 'All' ? myInquiries.length : myInquiries.filter((x) => x.status === st).length;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setInqFilter(st)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-all inline-flex items-center gap-1.5 ${
+                      inqFilter === st
+                        ? 'bg-[#1E2A5E] text-white shadow-xs'
+                        : 'bg-[#FFFBF6] border border-[#EBE4DA] text-[#5B6280] hover:text-[#1E2A5E]'
+                    }`}
+                  >
+                    <span>{st}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${inqFilter === st ? 'bg-white/20 text-white' : 'bg-white text-[#8E94AC]'}`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-            <span className="text-xs text-[#5B6280] tabular-nums">{filteredInq.length} inquiries</span>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-[#8E94AC] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                value={inqSearch}
+                onChange={(e) => setInqSearch(e.target.value)}
+                placeholder="Search business or topic..."
+                className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#EBE4DA] bg-[#FFFBF6] text-xs text-[#1E2A5E] focus:outline-none focus:border-[#E2682B]"
+              />
+            </div>
           </div>
 
           {filteredInq.length === 0 ? (
             <EmptyState title="No inquiries found" description="Inquire on any business, service, or product to track replies here." actionLabel="Browse Listings" onAction={() => navigate('/listings')} />
           ) : (
-            filteredInq.map((inq) => (
-              <div key={inq.id} className="bp-card rounded-[22px] p-5 space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <Link to={`/listings/${inq.listingId}`} className="text-base font-display font-bold text-[#1E2A5E] hover:text-[#E2682B]">
-                      {inq.listingName}
-                    </Link>
-                    <p className="text-xs font-semibold text-[#E2682B]">{inq.subject}</p>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {filteredInq.map((inq) => (
+                <div
+                  key={inq.id}
+                  className="bp-card rounded-[22px] p-5 flex flex-col justify-between gap-3.5 border border-[#EBE4DA] hover:border-[#E2682B]/40 transition-colors"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-[#1E2A5E] text-[#F2B33D] font-display font-bold text-xs flex items-center justify-center shrink-0">
+                          {(inq.listingName || 'B').slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <Link
+                            to={getCompanyPathById(listings, inq.listingId)}
+                            className="text-sm font-display font-bold text-[#1E2A5E] hover:text-[#E2682B] truncate block"
+                          >
+                            {inq.listingName}
+                          </Link>
+                          <p className="text-[11px] font-semibold text-[#E2682B] truncate">{inq.subject}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Badge variant={inq.status === 'Closed' ? 'success' : inq.status === 'Contacted' ? 'navy' : 'orange'}>
+                          {inq.status}
+                        </Badge>
+                        <button
+                          type="button"
+                          title="Delete inquiry"
+                          onClick={async () => {
+                            setInquiries((prev) => prev.filter((x) => x.id !== inq.id));
+                            await apiDelete(`/directory/inquiries/${inq.id}/`).catch(() => {});
+                            addToast('Inquiry removed', undefined, 'info');
+                          }}
+                          className="p-1.5 rounded-lg text-[#C9423B] hover:bg-[#FDECEC] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-[#5B6280] bg-[#FFFBF6] border border-[#F0EAE1] rounded-xl p-3 leading-relaxed">
+                      {inq.message}
+                    </p>
+
+                    {inq.vendorReply && (
+                      <div className="rounded-xl bg-[#ECF8F1] border border-[#3E9B6B]/25 p-3 text-xs text-[#1B2140]">
+                        <p className="font-bold text-[#26734B] flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Vendor Reply
+                        </p>
+                        <p className="mt-1">{inq.vendorReply}</p>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={inq.status === 'Closed' ? 'success' : inq.status === 'Contacted' ? 'navy' : 'orange'}>
-                      {inq.status}
-                    </Badge>
-                    <span className="text-xs text-[#5B6280] tabular-nums">{inq.date}</span>
-                    <button
-                      type="button"
-                      title="Delete inquiry"
-                      onClick={async () => {
-                        setInquiries((prev) => prev.filter((x) => x.id !== inq.id));
-                        await apiDelete(`/directory/inquiries/${inq.id}/`).catch(() => {});
-                        addToast('Inquiry removed', undefined, 'info');
-                      }}
-                      className="p-1.5 rounded-lg text-[#C9423B] hover:bg-[#FDECEC] cursor-pointer"
+
+                  <div className="pt-2 border-t border-[#F0EAE1] flex items-center justify-between text-[11px] text-[#8E94AC]">
+                    <span className="tabular-nums">Sent {inq.date}</span>
+                    <Link
+                      to={`/listings/${inq.listingId}`}
+                      className="font-semibold text-[#1E2A5E] hover:text-[#E2682B] inline-flex items-center gap-1"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      View Business <ExternalLink className="w-3 h-3" />
+                    </Link>
                   </div>
                 </div>
-                <p className="text-sm text-[#5B6280]">{inq.message}</p>
-                {inq.vendorReply && (
-                  <div className="rounded-2xl bg-[#ECF8F1] border border-[#3E9B6B]/25 p-4 text-xs text-[#1B2140]">
-                    <p className="font-bold text-[#26734B]">Vendor Reply</p>
-                    <p className="mt-1">{inq.vendorReply}</p>
-                  </div>
-                )}
-              </div>
-            ))
+              ))}
+            </div>
           )}
         </div>
         );
@@ -382,6 +593,21 @@ export function UserDashboard() {
       {/* MY JOB APPLICATIONS (with dynamic status timeline & Resume viewer) */}
       {activeTab === 'applications' && (
         <div className="space-y-5">
+          {myApps.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <StatCard label="Total Applied" value={myApps.length} icon={<Briefcase className="w-5 h-5" />} />
+              <StatCard
+                label="In Review / Shortlisted"
+                value={myApps.filter((a) => a.status === 'Under Review' || a.status === 'Shortlisted').length}
+                icon={<Clock className="w-5 h-5" />}
+              />
+              <StatCard
+                label="Interviews / Hired"
+                value={myApps.filter((a) => a.status === 'Interview Scheduled' || a.status === 'Hired').length}
+                icon={<CheckCircle2 className="w-5 h-5" />}
+              />
+            </div>
+          )}
           {myApps.length === 0 ? (
             <EmptyState title="No job applications yet" description="Explore local and remote openings on BizPot Jobs." actionLabel="Browse Jobs" onAction={() => navigate('/jobs')} />
           ) : (
@@ -406,7 +632,7 @@ export function UserDashboard() {
 
                     <div>
                       <h3 className="text-lg font-display font-bold text-[#1E2A5E]">{app.jobTitle}</h3>
-                      <Link to={`/listings/${app.listingId}`} className="text-xs font-semibold text-[#E2682B] hover:underline inline-flex items-center gap-1 mt-0.5">
+                      <Link to={getCompanyPathById(listings, app.listingId)} className="text-xs font-semibold text-[#E2682B] hover:underline inline-flex items-center gap-1 mt-0.5">
                         {app.vendorName}
                         <ExternalLink className="w-3 h-3" />
                       </Link>
@@ -506,7 +732,7 @@ export function UserDashboard() {
                 <div key={r.id} className="bp-card rounded-[22px] p-5 space-y-2.5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <Link to={`/listings/${r.listingId}`} className="text-sm font-display font-bold text-[#1E2A5E] hover:text-[#E2682B]">
+                      <Link to={getCompanyPathById(listings, r.listingId)} className="text-sm font-display font-bold text-[#1E2A5E] hover:text-[#E2682B]">
                         {listing?.name || 'Local Business'}
                       </Link>
                       <div className="mt-1">
@@ -577,34 +803,242 @@ export function UserDashboard() {
         </div>
       )}
 
-      {/* NOTIFICATIONS */}
-      {activeTab === 'notifications' && (
-        <div className="space-y-3 max-w-3xl">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-[#5B6280]">{userNotifs.filter((n) => !n.read).length} unread</p>
-            {userNotifs.length > 0 && (
-              <button type="button" onClick={markAllNotificationsRead} className="text-xs font-semibold text-[#E2682B] hover:underline cursor-pointer">
-                Mark all read
-              </button>
+      {/* ================= USER MEMBERSHIP PLANS (100% DYNAMIC) ================= */}
+      {activeTab === 'plans' && (
+        <div className="space-y-6">
+          {/* Active Membership Banner */}
+          <div
+            className="rounded-[24px] p-6 shadow-lg text-white border border-[#1E2A5E]/20"
+            style={{ background: 'linear-gradient(135deg, #1E2A5E 0%, #263573 55%, #1E2A5E 100%)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-[#F2B33D] text-xs font-bold">
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>
+                    {activeUserPlan
+                      ? 'Active Membership'
+                      : userInTrial
+                      ? `Free Trial Active · ${userTrial.daysRemaining} days left`
+                      : 'Free Member Tier'}
+                  </span>
+                </div>
+                <h2 className="text-2xl font-display font-bold text-white">
+                  {activeUserPlan
+                    ? activeUserPlan.name
+                    : latestPaidUserPayment?.planName ||
+                      (userInTrial ? 'All Pro Member Perks Unlocked (Trial)' : 'BizPot Free Explorer')}
+                </h2>
+                <p className="text-xs text-white/80 max-w-xl">
+                  {latestPaidUserPayment
+                    ? `Active on ${latestPaidUserPayment.billingCycle} billing · Last invoice ${latestPaidUserPayment.invoiceNo} (${latestPaidUserPayment.date})`
+                    : userInTrial
+                    ? `You have ${userTrial.daysRemaining} days remaining in your free trial with full access. Choose a plan below before your trial ends.`
+                    : 'Your free trial has ended. Upgrade to unlock priority inquiry routing, direct WhatsApp/phone contact, and brochure downloads.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {(['Monthly', 'Quarterly', 'Half-Yearly', 'Yearly'] as const).map((cycle) => (
+                  <button
+                    key={cycle}
+                    type="button"
+                    onClick={() => setBillingCycle(cycle)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      billingCycle === cycle
+                        ? 'bg-[#E2682B] text-white shadow-sm'
+                        : 'bg-white/10 text-white/80 hover:bg-white/20'
+                    }`}
+                  >
+                    {cycle}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Available User Plans Grid */}
+          {userPlans.length === 0 ? (
+            <EmptyState
+              title="No user membership plans published yet"
+              description="Ask Super Admin to create an active plan with Target Audience set to 'Guest user' in Admin → Plans."
+            />
+          ) : (
+            <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {userPlans.map((plan) => {
+                const price =
+                  billingCycle === 'Yearly'
+                    ? plan.pricing.yearly
+                    : billingCycle === 'Half-Yearly'
+                    ? plan.pricing.halfYearly
+                    : billingCycle === 'Quarterly'
+                    ? plan.pricing.quarterly
+                    : plan.pricing.monthly;
+                const isCurrent =
+                  activeUserPlan?.id === plan.id ||
+                  latestPaidUserPayment?.planName === plan.name;
+
+                return (
+                  <div
+                    key={plan.id}
+                    className={`bp-card rounded-[24px] p-6 flex flex-col justify-between gap-5 border-2 transition-all ${
+                      plan.isPopular
+                        ? 'border-[#E2682B] shadow-lg'
+                        : isCurrent
+                        ? 'border-[#3E9B6B]'
+                        : 'border-[#EBE4DA]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-lg font-display font-bold text-[#1E2A5E]">{plan.name}</h3>
+                        <div className="flex items-center gap-1.5">
+                          {plan.isPopular && <Badge variant="orange">Popular</Badge>}
+                          {isCurrent && <Badge variant="success">Current Plan</Badge>}
+                        </div>
+                      </div>
+                      <p className="text-xs text-[#5B6280] mt-1.5 leading-relaxed">{plan.description}</p>
+
+                      <div className="mt-4 pt-4 border-t border-[#F0EAE1]">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-3xl font-display font-bold text-[#1E2A5E]">{formatINR(price)}</span>
+                          <span className="text-xs text-[#8E94AC]">/ {billingCycle.toLowerCase()}</span>
+                        </div>
+                        {plan.trialDays > 0 && (
+                          <p className="text-[11px] font-semibold text-[#3E9B6B] mt-1">
+                            Includes {plan.trialDays}-day free trial
+                          </p>
+                        )}
+                      </div>
+
+                      <ul className="mt-4 space-y-2 text-xs text-[#1B2140]">
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-[#3E9B6B] shrink-0" />
+                          <span>
+                            {plan.features.customerContact
+                              ? 'Direct WhatsApp & phone contact unlocked'
+                              : 'Standard directory contact'}
+                          </span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-[#3E9B6B] shrink-0" />
+                          <span>
+                            {plan.features.inquiryDetails
+                              ? 'Priority inquiry routing to vendors'
+                              : 'Standard inquiry delivery'}
+                          </span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-[#3E9B6B] shrink-0" />
+                          <span>
+                            {plan.features.brochureDownload
+                              ? 'Download vendor digital brochures'
+                              : 'Online profile viewing'}
+                          </span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-[#3E9B6B] shrink-0" />
+                          <span>
+                            {plan.features.prioritySupport
+                              ? 'Priority concierge support'
+                              : 'Standard email support'}
+                          </span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-[#E2682B] shrink-0" />
+                          <span>
+                            Up to <strong>{plan.limits.services || 15}</strong> inquiries/mo,{' '}
+                            <strong>{plan.limits.jobs || 10}</strong> job applies &amp;{' '}
+                            <strong>{plan.limits.galleryImages || 5}</strong> resumes
+                          </span>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <Button
+                      variant={isCurrent ? 'secondary' : 'primary'}
+                      onClick={() => setCheckoutPlan(plan)}
+                      className="w-full"
+                    >
+                      <Crown className="w-4 h-4" />
+                      <span>{isCurrent ? 'Renew / Switch Cycle' : `Choose ${plan.name}`}</span>
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Billing & Invoices History */}
+          <div className="bp-card rounded-[24px] p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-display font-bold text-[#1E2A5E]">Billing &amp; Membership Invoices</h3>
+                <p className="text-xs text-[#5B6280]">All membership payments stored in your BizPot account</p>
+              </div>
+              <Badge variant="navy">{myUserPayments.length} Invoices</Badge>
+            </div>
+
+            {myUserPayments.length === 0 ? (
+              <p className="text-xs text-[#8E94AC] py-4">No membership payments recorded yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#EBE4DA] text-[#8E94AC] uppercase tracking-wider text-[10px]">
+                      <th className="py-2.5 pr-4">Invoice</th>
+                      <th className="py-2.5 pr-4">Plan</th>
+                      <th className="py-2.5 pr-4">Cycle</th>
+                      <th className="py-2.5 pr-4">Amount</th>
+                      <th className="py-2.5 pr-4">Date</th>
+                      <th className="py-2.5 pr-4">Status</th>
+                      <th className="py-2.5 text-right">Receipt</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F0EAE1]">
+                    {myUserPayments.map((pay) => (
+                      <tr key={pay.id}>
+                        <td className="py-3 pr-4 font-mono font-bold text-[#1E2A5E]">{pay.invoiceNo}</td>
+                        <td className="py-3 pr-4 font-semibold text-[#1B2140]">{pay.planName}</td>
+                        <td className="py-3 pr-4 text-[#5B6280]">{pay.billingCycle}</td>
+                        <td className="py-3 pr-4 font-bold text-[#1E2A5E]">{formatINR(pay.amount)}</td>
+                        <td className="py-3 pr-4 text-[#5B6280]">{pay.date}</td>
+                        <td className="py-3 pr-4">
+                          <Badge variant={pay.status === 'Paid' ? 'success' : 'gold'}>{pay.status}</Badge>
+                        </td>
+                        <td className="py-3 text-right">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              const receipt = [
+                                `BIZPOT MEMBERSHIP RECEIPT`,
+                                `Invoice: ${pay.invoiceNo}`,
+                                `Member: ${pay.vendorName}`,
+                                `Plan: ${pay.planName} (${pay.billingCycle})`,
+                                `Amount Paid: ${formatINR(pay.amount)}`,
+                                `Method: ${pay.method}`,
+                                `Date: ${pay.date}`,
+                                `Status: ${pay.status}`,
+                              ].join('\n');
+                              const blob = new Blob([receipt], { type: 'text/plain;charset=utf-8' });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = `${pay.invoiceNo}.txt`;
+                              a.click();
+                              URL.revokeObjectURL(url);
+                            }}
+                          >
+                            <Download className="w-3.5 h-3.5" /> Receipt
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
-          {userNotifs.length === 0 ? (
-            <EmptyState title="No notifications yet" description="Application updates, inquiry replies, and alerts will appear here." />
-          ) : (
-            userNotifs.map((n) => (
-              <div
-                key={n.id}
-                onClick={() => markNotificationRead(n.id)}
-                className={`bp-card rounded-2xl p-4 cursor-pointer ${n.read ? 'opacity-75' : 'border-[#E2682B]/40'}`}
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-display font-bold text-[#1E2A5E]">{n.title}</h3>
-                  <span className="text-xs text-[#5B6280]">{n.time}</span>
-                </div>
-                <p className="text-xs text-[#5B6280] mt-1">{n.message}</p>
-              </div>
-            ))
-          )}
         </div>
       )}
 
@@ -820,6 +1254,95 @@ export function UserDashboard() {
             <Button type="submit" variant="primary">Save Alert</Button>
           </div>
         </form>
+      </Modal>
+
+      {/* USER PLAN CHECKOUT MODAL */}
+      <Modal
+        open={Boolean(checkoutPlan)}
+        onClose={() => !purchasingPlan && setCheckoutPlan(null)}
+        title={checkoutPlan ? `Activate ${checkoutPlan.name}` : 'Activate Membership'}
+        subtitle="Instant activation · Stored securely in BizPot database"
+      >
+        {checkoutPlan && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-[#FFFBF6] border border-[#EBE4DA] space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-[#5B6280]">Plan</span>
+                <strong className="text-[#1E2A5E]">{checkoutPlan.name}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#5B6280]">Billing Cycle</span>
+                <strong className="text-[#1E2A5E]">{billingCycle}</strong>
+              </div>
+              <div className="flex justify-between pt-2 border-t border-[#EBE4DA] text-sm">
+                <span className="font-bold text-[#1E2A5E]">Total Payable</span>
+                <strong className="text-[#E2682B]">
+                  {formatINR(
+                    billingCycle === 'Yearly'
+                      ? checkoutPlan.pricing.yearly
+                      : billingCycle === 'Half-Yearly'
+                      ? checkoutPlan.pricing.halfYearly
+                      : billingCycle === 'Quarterly'
+                      ? checkoutPlan.pricing.quarterly
+                      : checkoutPlan.pricing.monthly
+                  )}
+                </strong>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[#1E2A5E]">Payment Method</p>
+              <div className="grid grid-cols-3 gap-2">
+                {(['UPI', 'Credit / Debit Card', 'NetBanking'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPayMethod(m)}
+                    className={`p-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                      payMethod === m
+                        ? 'bg-[#FFF3E6] border-[#E2682B] text-[#1E2A5E]'
+                        : 'bg-white border-[#EBE4DA] text-[#5B6280]'
+                    }`}
+                  >
+                    <CreditCard className="w-3.5 h-3.5 mx-auto mb-1 text-[#E2682B]" />
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button variant="secondary" disabled={purchasingPlan} onClick={() => setCheckoutPlan(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                loading={purchasingPlan}
+                onClick={async () => {
+                  const amount =
+                    billingCycle === 'Yearly'
+                      ? checkoutPlan.pricing.yearly
+                      : billingCycle === 'Half-Yearly'
+                      ? checkoutPlan.pricing.halfYearly
+                      : billingCycle === 'Quarterly'
+                      ? checkoutPlan.pricing.quarterly
+                      : checkoutPlan.pricing.monthly;
+                  setPurchasingPlan(true);
+                  try {
+                    await purchaseUserPlan(checkoutPlan, billingCycle, amount, payMethod);
+                    setCheckoutPlan(null);
+                  } catch (err: any) {
+                    addToast('Activation failed', err?.message || 'Could not activate membership.', 'error');
+                  } finally {
+                    setPurchasingPlan(false);
+                  }
+                }}
+              >
+                <ShieldCheck className="w-4 h-4" /> Complete Activation
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </DashboardLayout>
   );

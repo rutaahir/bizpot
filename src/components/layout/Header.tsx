@@ -439,17 +439,19 @@ export function Header({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
             </>
           )}
 
-          {/* + Add Listing Orange Pill with Sheen */}
-          <motion.button
-            whileHover={{ scale: 1.03, y: -1 }}
-            whileTap={{ scale: 0.96 }}
-            type="button"
-            onClick={() => navigate('/register?type=vendor')}
-            className="bp-btn-sheen hidden sm:inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white text-xs font-semibold px-3.5 py-2 shadow-[0_8px_20px_-6px_rgba(226,90,29,0.55)] cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Listing</span>
-          </motion.button>
+          {/* + Add Listing Orange Pill (shown only for guests) */}
+          {demoRole === 'guest' && (
+            <motion.button
+              whileHover={{ scale: 1.03, y: -1 }}
+              whileTap={{ scale: 0.96 }}
+              type="button"
+              onClick={() => navigate('/register?type=vendor')}
+              className="bp-btn-sheen hidden sm:inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white text-xs font-semibold px-3.5 py-2 shadow-[0_8px_20px_-6px_rgba(226,90,29,0.55)] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Listing</span>
+            </motion.button>
+          )}
         </div>
       </div>
     </motion.header>

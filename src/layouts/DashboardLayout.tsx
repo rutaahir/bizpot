@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, ExternalLink, Lock, LogOut, Menu, Search, Settings } from 'lucide-react';
+import { Bell, Check, ChevronDown, ExternalLink, Lock, LogOut, Menu, Search, Settings } from 'lucide-react';
 import { BIZPOT_LOGO } from '../data/media';
 import { useApp } from '../context/AppContext';
 import { formatVendorNotification } from '../utils/bizpotRules';
@@ -13,6 +13,7 @@ export interface DashboardNavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string | number;
+  dot?: boolean;
 }
 
 export function DashboardLayout({
@@ -101,6 +102,7 @@ export function DashboardLayout({
     capabilities.vendorCanSeeLeadDetails;
 
   const relevantNotifs = notifications.filter((n) => {
+    if (n.read) return false;
     if (audience === 'vendor') {
       return n.audience === 'vendor' && (n.userId ? n.userId === currentVendorId : currentVendorId === 'vendor-1');
     }
@@ -109,7 +111,7 @@ export function DashboardLayout({
     }
     return n.audience === audience || n.audience === 'all';
   });
-  const unreadCount = relevantNotifs.filter((n) => !n.read).length;
+  const unreadCount = relevantNotifs.length;
 
   const filteredNav = quickFilter
     ? navItems.filter((i) => i.label.toLowerCase().includes(quickFilter.toLowerCase()))
@@ -150,15 +152,23 @@ export function DashboardLayout({
                 <Icon className="w-4 h-4 shrink-0" />
                 <span className="truncate">{item.label}</span>
               </span>
-              {item.badge !== undefined && item.badge !== 0 && (
-                <span
-                  className={`px-2 py-0.5 rounded-lg text-[11px] font-bold tabular-nums ${
-                    active ? 'bg-white/20 text-white' : 'bg-[#FFF0E6] text-[#E2682B]'
-                  }`}
-                >
-                  {item.badge}
-                </span>
-              )}
+              <span className="flex items-center gap-1.5 shrink-0">
+                {item.dot && (
+                  <span
+                    className={`w-2 h-2 rounded-full ${active ? 'bg-white' : 'bg-[#E2682B]'} animate-pulse`}
+                    aria-label="New pending items"
+                  />
+                )}
+                {item.badge !== undefined && item.badge !== 0 && (
+                  <span
+                    className={`px-2 py-0.5 rounded-lg text-[11px] font-bold tabular-nums ${
+                      active ? 'bg-white/20 text-white' : 'bg-[#FFF0E6] text-[#E2682B]'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </span>
             </button>
           );
         })}
@@ -263,23 +273,31 @@ export function DashboardLayout({
                   </div>
                   <div className="mt-2 max-h-72 overflow-y-auto space-y-1.5">
                     {relevantNotifs.length === 0 ? (
-                      <p className="text-xs text-[#5B6280] text-center py-6">No notifications yet.</p>
+                      <p className="text-xs text-[#5B6280] text-center py-6">No unread notifications.</p>
                     ) : (
                       relevantNotifs.map((n) => {
                         const display =
                           audience === 'vendor'
                             ? formatVendorNotification(n, hasVendorPlan)
                             : { title: n.title, message: n.message, locked: false };
+                        const adminTargetRoute =
+                          audience === 'admin' && n.targetType
+                            ? `/admin/${n.targetType === 'listing' ? 'vendors' : `${n.targetType}s`}`
+                            : null;
                         return (
-                          <button
+                          <div
                             key={n.id}
-                            type="button"
-                            onClick={() => markNotificationRead(n.id)}
-                            className={`w-full text-left p-2.5 rounded-xl transition-colors cursor-pointer ${
-                              n.read ? 'bg-white hover:bg-[#FFFBF6]' : 'bg-[#FFF3E6]/75 hover:bg-[#FFF3E6]'
+                            onClick={() => {
+                              if (adminTargetRoute) {
+                                navigate(adminTargetRoute);
+                                setNotifOpen(false);
+                              }
+                            }}
+                            className={`w-full text-left p-2.5 rounded-xl transition-colors bg-[#FFF3E6]/75 hover:bg-[#FFF3E6] ${
+                              adminTargetRoute ? 'cursor-pointer' : ''
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-start justify-between gap-2">
                               <p className="text-xs font-bold text-[#1E2A5E] inline-flex items-center gap-1.5">
                                 {display.locked && <Lock className="w-3 h-3 text-[#E2682B] shrink-0" />}
                                 {display.title}
@@ -287,7 +305,19 @@ export function DashboardLayout({
                               <span className="text-[10px] text-[#8E94AC] shrink-0">{n.time}</span>
                             </div>
                             <p className="text-xs text-[#5B6280] mt-0.5">{display.message}</p>
-                          </button>
+                            <div className="mt-2 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  markNotificationRead(n.id);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#EBE4DA] text-[11px] font-semibold text-[#1E2A5E] hover:border-[#E2682B] hover:text-[#E2682B] cursor-pointer transition-colors"
+                              >
+                                <Check className="w-3 h-3" /> Read
+                              </button>
+                            </div>
+                          </div>
                         );
                       })
                     )}

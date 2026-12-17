@@ -104,6 +104,7 @@ interface AppContextValue {
 
   selectedCity: string;
   setSelectedCity: (city: string) => void;
+  locationSelected: boolean;
   searchOpen: boolean;
   setSearchOpen: (v: boolean) => void;
   cityModalOpen: boolean;
@@ -176,6 +177,7 @@ interface AppContextValue {
   heroSlides: HeroSlide[];
   setHeroSlides: React.Dispatch<React.SetStateAction<HeroSlide[]>>;
   notifications: NotificationItem[];
+  setNotifications: React.Dispatch<React.SetStateAction<NotificationItem[]>>;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   cmsPages: Record<CmsPageContent['slug'], CmsPageContent>;
@@ -193,6 +195,7 @@ interface AppContextValue {
   toggleUserStatus: (userId: string) => Promise<void>;
   adminAnalytics: AnalyticsSeriesPoint[];
   vendorAnalytics: AnalyticsSeriesPoint[];
+  trackItemClick: (kind: 'services' | 'products' | 'jobs' | 'events' | 'offers', id?: string) => void;
 
   submitInquiry: (payload: {
     listingId: string;
@@ -222,6 +225,7 @@ interface AppContextValue {
     coverNote: string;
   }) => void;
   purchaseVendorPlan: (plan: SubscriptionPlan, cycle: 'Monthly' | 'Quarterly' | 'Half-Yearly' | 'Yearly', amount: number) => void;
+  purchaseUserPlan: (plan: SubscriptionPlan, cycle: 'Monthly' | 'Quarterly' | 'Half-Yearly' | 'Yearly', amount: number, method?: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -243,11 +247,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   });
 
+  const [locationSelected, setLocationSelected] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('bizpot_location_confirmed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
   const setSelectedCity = useCallback((city: string) => {
     const clean = city?.trim() || 'All Cities';
     setSelectedCityState(clean);
+    setLocationSelected(true);
     try {
       localStorage.setItem('bizpot_selected_city', clean);
+      sessionStorage.setItem('bizpot_location_confirmed', '1');
     } catch {}
   }, []);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -895,6 +909,68 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [addToast, refreshBootstrap, triggerConfetti]
   );
 
+  const purchaseUserPlan = useCallback(
+    async (
+      plan: SubscriptionPlan,
+      cycle: 'Monthly' | 'Quarterly' | 'Half-Yearly' | 'Yearly',
+      amount: number,
+      method = 'UPI'
+    ) => {
+      await apiPost('/directory/payments/purchase_user_plan/', {
+        userId: currentUserId,
+        userName: `${userProfile.firstName} ${userProfile.lastName}`.trim() || 'BizPot Member',
+        planId: plan.id,
+        billingCycle: cycle,
+        amount,
+        method,
+      });
+      await refreshBootstrap();
+      triggerConfetti();
+      addToast(`${plan.name} activated!`, `Your ${cycle} membership is now active.`, 'success');
+    },
+    [addToast, currentUserId, refreshBootstrap, triggerConfetti, userProfile.firstName, userProfile.lastName]
+  );
+
+  const trackItemClick = useCallback(
+    (kind: 'services' | 'products' | 'jobs' | 'events' | 'offers', id?: string) => {
+      if (!id) return;
+      const patchSetter = (
+        setter: React.Dispatch<React.SetStateAction<any[]>>,
+        nextClicks?: number,
+        nextViews?: number
+      ) => {
+        setter((prev) =>
+          prev.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  clicksCount: nextClicks !== undefined ? nextClicks : (item.clicksCount || 0) + 1,
+                  viewsCount: nextViews !== undefined ? nextViews : (item.viewsCount || 0) + 1,
+                }
+              : item
+          )
+        );
+      };
+      const setterMap: Record<typeof kind, React.Dispatch<React.SetStateAction<any[]>>> = {
+        services: setServices,
+        products: setProducts,
+        jobs: setJobs,
+        events: setEvents,
+        offers: setOffers,
+      };
+      const targetSetter = setterMap[kind];
+      patchSetter(targetSetter);
+      void apiPost<{ clicksCount?: number; viewsCount?: number }>(`/directory/${kind}/${id}/track_click/`, {})
+        .then((res) => {
+          if (res && typeof res.clicksCount === 'number') {
+            patchSetter(targetSetter, res.clicksCount, res.viewsCount);
+          }
+        })
+        .catch(() => { });
+    },
+    []
+  );
+
   const value: AppContextValue = {
     isBootstrapping,
     refreshBootstrap,
@@ -910,6 +986,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateUserProfile,
     selectedCity,
     setSelectedCity,
+    locationSelected,
     searchOpen,
     setSearchOpen,
     cityModalOpen,
@@ -979,6 +1056,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     heroSlides,
     setHeroSlides,
     notifications,
+    setNotifications,
     markNotificationRead,
     markAllNotificationsRead,
     cmsPages,
@@ -996,6 +1074,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     toggleUserStatus,
     adminAnalytics,
     vendorAnalytics,
+    trackItemClick,
     submitInquiry,
     submitReview,
     updateReview,
@@ -1003,6 +1082,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     replyToReview,
     submitJobApplication,
     purchaseVendorPlan,
+    purchaseUserPlan,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

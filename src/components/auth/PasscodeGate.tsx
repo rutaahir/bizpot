@@ -37,7 +37,13 @@ export function PasscodeGate({ children }: { children: React.ReactNode }) {
         method: 'GET',
         headers: savedToken ? { 'X-Site-Gate-Token': savedToken } : {},
       });
-      if (!res.ok) throw new Error('Unable to verify site access.');
+      if (!res.ok) {
+        throw new Error(
+          res.status === 404
+            ? 'BizPot backend endpoint not found (check that BizPot Django server is running on port 8001).'
+            : `Server error (${res.status}). Please retry.`
+        );
+      }
       const data = await res.json();
       if (!data.enabled || data.unlocked) {
         setStatus('unlocked');
@@ -45,8 +51,8 @@ export function PasscodeGate({ children }: { children: React.ReactNode }) {
         if (savedToken) localStorage.removeItem(GATE_TOKEN_KEY);
         setStatus('locked');
       }
-    } catch {
-      setErrorMsg('Could not reach the server to verify access. Please retry.');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Could not reach the server to verify access. Please retry.');
       setStatus('error');
     }
   }, []);

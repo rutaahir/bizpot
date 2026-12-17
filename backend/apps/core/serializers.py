@@ -32,6 +32,7 @@ class MediaFolderSerializer(serializers.ModelSerializer):
 
 
 class MediaFileSerializer(serializers.ModelSerializer):
+    title = serializers.CharField(required=False, allow_blank=True, default='')
     url = serializers.SerializerMethodField()
     thumbnail_url = serializers.SerializerMethodField()
 

@@ -71,12 +71,17 @@ export interface Listing {
     facebook?: string;
     linkedin?: string;
     youtube?: string;
+    twitter?: string;
+    telegram?: string;
   };
   coords: { x: number; y: number }; // 0-100 map coordinates
   establishedYear: number;
   priceTier: '₹' | '₹₹' | '₹₹₹';
   viewsCount: number;
 }
+
+export type ResourceStatus = 'active' | 'draft' | 'deactive' | 'schedule' | 'deleted' | 'paused' | 'closed' | 'upcoming' | 'featured' | 'past';
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 
 export interface ServiceItem {
   id: string;
@@ -88,7 +93,15 @@ export interface ServiceItem {
   price: number;
   duration: string;
   image: string;
+  images?: string[];
   active: boolean;
+  status?: ResourceStatus;
+  approvalStatus?: ApprovalStatus;
+  rejectionReason?: string;
+  previousData?: Record<string, any>;
+  clicksCount?: number;
+  viewsCount?: number;
+  createdAt?: string;
 }
 
 export interface ProductItem {
@@ -105,6 +118,13 @@ export interface ProductItem {
   images: string[];
   rating: number;
   city: string;
+  status?: ResourceStatus;
+  approvalStatus?: ApprovalStatus;
+  rejectionReason?: string;
+  previousData?: Record<string, any>;
+  clicksCount?: number;
+  viewsCount?: number;
+  createdAt?: string;
 }
 
 export interface JobItem {
@@ -121,7 +141,15 @@ export interface JobItem {
   postedDate: string;
   description: string;
   skills: string[];
-  status: 'active' | 'paused' | 'closed';
+  status: ResourceStatus;
+  scheduledStart?: string;
+  scheduledEnd?: string;
+  approvalStatus?: ApprovalStatus;
+  rejectionReason?: string;
+  previousData?: Record<string, any>;
+  clicksCount?: number;
+  viewsCount?: number;
+  createdAt?: string;
   applicantsCount: number;
 }
 
@@ -141,7 +169,15 @@ export interface EventItem {
   image: string;
   images?: string[];
   interestedCount: number;
-  status: 'upcoming' | 'featured' | 'past';
+  status: ResourceStatus;
+  scheduledStart?: string;
+  scheduledEnd?: string;
+  approvalStatus?: ApprovalStatus;
+  rejectionReason?: string;
+  previousData?: Record<string, any>;
+  clicksCount?: number;
+  viewsCount?: number;
+  createdAt?: string;
 }
 
 export interface OfferItem {
@@ -158,8 +194,16 @@ export interface OfferItem {
   city: string;
   category: string;
   image: string;
+  images?: string[];
   spotlightType: 'weekend' | 'spotlight' | 'new-arrival';
   active: boolean;
+  status?: ResourceStatus;
+  approvalStatus?: ApprovalStatus;
+  rejectionReason?: string;
+  previousData?: Record<string, any>;
+  clicksCount?: number;
+  viewsCount?: number;
+  createdAt?: string;
 }
 
 export interface ReviewItem {
@@ -200,6 +244,7 @@ export interface InquiryItem {
   bucket: 'upcoming' | 'previous';
   status: 'New' | 'Contacted' | 'Closed';
   vendorReply?: string;
+  createdAt?: string;
 }
 
 export interface JobApplicationItem {
@@ -239,6 +284,9 @@ export interface SubscriptionPlan {
     events: number;
     jobs: number;
     galleryImages: number;
+    inquiries?: number;
+    jobApplications?: number;
+    reviews?: number;
   };
   features: {
     brochureDownload: boolean;
@@ -250,6 +298,7 @@ export interface SubscriptionPlan {
     premiumPlacement: boolean;
     analyticsAccess: boolean;
     prioritySupport: boolean;
+    brochureTemplates?: ('royal-heritage' | 'modern-minimal' | 'vibrant-bold')[];
   };
   status: 'active' | 'inactive';
   isPopular: boolean;
@@ -350,9 +399,11 @@ export interface NotificationItem {
   message: string;
   time: string;
   read: boolean;
-  type: 'inquiry' | 'job' | 'review' | 'system' | 'plan';
+  type: 'inquiry' | 'job' | 'review' | 'system' | 'plan' | 'approval';
   audience: 'user' | 'vendor' | 'admin' | 'all';
   userId?: string;
+  targetType?: string;
+  targetId?: string;
 }
 
 export interface CmsPageContent {

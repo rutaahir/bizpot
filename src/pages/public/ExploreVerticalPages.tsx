@@ -33,8 +33,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { apiPost } from '../../api/client';
-import type { EventItem, JobItem, ProductItem, ServiceItem } from '../../data/types';
-import { formatINR } from '../../utils/bizpotRules';
+import type { EventItem, JobItem, OfferItem, ProductItem, ServiceItem } from '../../data/types';
+import { formatINR, getCompanyPathById, isPubliclyVisibleItem } from '../../utils/bizpotRules';
 import { Badge, Breadcrumb, Button, Chip, Input, Select, Textarea } from '../../components/ui/Primitives';
 import { EmptyState, LottieSticker, Modal, SafeImage } from '../../components/ui/Overlays';
 import { Tilt3DCard } from '../../components/motion/MotionPrimitives';
@@ -43,16 +43,18 @@ import { Tilt3DCard } from '../../components/motion/MotionPrimitives';
 // OFFERS PAGE
 // =========================================================================
 export function OffersPage() {
-  const { offers, addToast, selectedCity } = useApp();
+  const { offers, listings, addToast, selectedCity, trackItemClick } = useApp();
   const navigate = useNavigate();
   const [city, setCity] = useState(selectedCity === 'All Cities' ? 'All' : selectedCity);
   const [query, setQuery] = useState('');
+  const [activeOffer, setActiveOffer] = useState<OfferItem | null>(null);
+  const [offerImgIdx, setOfferImgIdx] = useState(0);
 
   useEffect(() => {
     setCity(selectedCity === 'All Cities' ? 'All' : selectedCity);
   }, [selectedCity]);
 
-  const activeOffers = useMemo(() => offers.filter((o) => o.active), [offers]);
+  const activeOffers = useMemo(() => offers.filter((o) => isPubliclyVisibleItem(o)), [offers]);
 
   const filtered = useMemo(() => {
     return activeOffers
@@ -134,8 +136,8 @@ export function OffersPage() {
                     type="button"
                     onClick={() => setCity(c)}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${active
-                        ? 'bg-[#13204F] text-white shadow-sm'
-                        : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
+                      ? 'bg-[#13204F] text-white shadow-sm'
+                      : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
                       }`}
                   >
                     {c !== 'All' && <MapPin className={`w-3 h-3 ${active ? 'text-[#F59E4B]' : 'text-[#F06B22]'}`} />}
@@ -209,7 +211,14 @@ export function OffersPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {filtered.map((o, idx) => (
               <Tilt3DCard key={o.id} className="h-full">
-                <article className="h-full rounded-[24px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_40px_-14px_rgba(19,32,79,0.14)] overflow-hidden flex flex-col justify-between group">
+                <article
+                  onClick={() => {
+                    trackItemClick('offers', o.id);
+                    setActiveOffer(o);
+                    setOfferImgIdx(0);
+                  }}
+                  className="h-full rounded-[24px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_40px_-14px_rgba(19,32,79,0.14)] overflow-hidden flex flex-col justify-between group cursor-pointer"
+                >
                   <div>
                     <div className="relative h-44 overflow-hidden">
                       <SafeImage
@@ -220,15 +229,19 @@ export function OffersPage() {
                       <div className="absolute inset-0 bg-gradient-to-t from-[#0F1B44]/55 via-transparent to-transparent" />
                       <span
                         className={`absolute top-3 left-3 rounded-full px-3 py-1 text-[11px] font-bold text-white shadow-md ${idx % 3 === 1
-                            ? 'bg-[#13204F]'
-                            : 'bg-gradient-to-r from-[#F58220] to-[#E25A1D]'
+                          ? 'bg-[#13204F]'
+                          : 'bg-gradient-to-r from-[#F58220] to-[#E25A1D]'
                           }`}
                       >
                         {o.badge}
                       </span>
                       <button
                         type="button"
-                        onClick={() => copyCode(o.code)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          trackItemClick('offers', o.id);
+                          copyCode(o.code);
+                        }}
                         aria-label="Save deal"
                         className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 text-[#13204F] hover:text-[#E2682B] flex items-center justify-center shadow-md cursor-pointer transition-transform hover:scale-110"
                       >
@@ -261,7 +274,10 @@ export function OffersPage() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => copyCode(o.code)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        copyCode(o.code);
+                      }}
                       className="inline-flex items-center gap-1 rounded-full bg-[#FFF3E6] hover:bg-gradient-to-r hover:from-[#F58220] hover:to-[#E25A1D] border border-[#F8D8BC] hover:border-transparent px-3 py-1 text-xs font-bold text-[#E25A1D] hover:text-white transition-all cursor-pointer"
                     >
                       <span>{idx % 2 === 0 ? 'Get Coupon' : 'Get Deal'}</span>
@@ -298,6 +314,55 @@ export function OffersPage() {
           </button>
         </div>
       </div>
+
+      {/* Offer Detail Modal with Main Image + Gallery */}
+      <Modal open={Boolean(activeOffer)} onClose={() => setActiveOffer(null)} title={activeOffer?.title || ''} maxWidth="max-w-xl">
+        {activeOffer && (() => {
+          const imgs = Array.from(new Set([activeOffer.image, ...(activeOffer.images || [])].filter(Boolean)));
+          const mainSrc = imgs[offerImgIdx] || activeOffer.image;
+          return (
+            <div className="space-y-4">
+              <SafeImage src={mainSrc} alt={activeOffer.title} className="w-full h-56 rounded-2xl object-cover" />
+              {imgs.length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                  {imgs.map((url, idx) => (
+                    <button
+                      key={`${url}-${idx}`}
+                      type="button"
+                      onClick={() => setOfferImgIdx(idx)}
+                      className={`shrink-0 w-16 h-12 rounded-xl overflow-hidden border-2 cursor-pointer ${idx === offerImgIdx ? 'border-[#E2682B]' : 'border-transparent opacity-70 hover:opacity-100'
+                        }`}
+                    >
+                      <img src={url} alt="" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="orange">{activeOffer.badge}</Badge>
+                <Badge variant="navy">{activeOffer.discountText}</Badge>
+                <Badge variant="success">Valid till {activeOffer.validUntil}</Badge>
+              </div>
+              <p className="text-sm text-[#5B6280] leading-relaxed">{activeOffer.subtitle || 'Exclusive local offer from verified BizPot vendor.'}</p>
+              <div className="p-3.5 rounded-2xl bg-[#FFFBF6] border border-[#EBE4DA] flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] text-[#8E94AC] font-semibold">Promo Code</p>
+                  <p className="text-base font-mono font-bold text-[#1E2A5E]">{activeOffer.code}</p>
+                </div>
+                <Button variant="primary" size="sm" onClick={() => copyCode(activeOffer.code)}>
+                  Copy Code
+                </Button>
+              </div>
+              <div className="flex justify-between items-center pt-2 border-t border-[#EBE4DA]">
+                <Link to={getCompanyPathById(listings, activeOffer.listingId)} className="text-xs font-bold text-[#E2682B] hover:underline">
+                  Visit {activeOffer.vendorName} &rarr;
+                </Link>
+                <span className="text-xs text-[#5B6280]">{activeOffer.city} · {activeOffer.category}</span>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
     </div>
   );
 }
@@ -306,7 +371,8 @@ export function OffersPage() {
 // EVENTS PAGE (Date Filter + List & Calendar View)
 // =========================================================================
 export function EventsPage() {
-  const { events, interestedEventIds, toggleInterestedEvent, addToast, selectedCity } = useApp();
+  const { events, interestedEventIds, toggleInterestedEvent, addToast, selectedCity, trackItemClick } = useApp();
+  const navigate = useNavigate();
   const [city, setCity] = useState(selectedCity === 'All Cities' ? 'All' : selectedCity);
   const [query, setQuery] = useState('');
 
@@ -316,11 +382,11 @@ export function EventsPage() {
   const [catFilter, setCatFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState<'all' | 'this-week' | 'free'>('all');
   const [view, setView] = useState<'grid' | 'calendar'>('grid');
-  const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
   const [nlEmail, setNlEmail] = useState('');
 
   const filtered = useMemo(() => {
     return events.filter((ev) => {
+      if (!isPubliclyVisibleItem(ev)) return false;
       if (city !== 'All' && ev.city !== city) return false;
       if (catFilter !== 'All' && ev.category !== catFilter) return false;
       if (dateFilter === 'free' && ev.price > 0) return false;
@@ -402,8 +468,8 @@ export function EventsPage() {
                   type="button"
                   onClick={() => setCatFilter(cat)}
                   className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${catFilter === cat
-                      ? 'bg-[#13204F] text-white shadow-sm'
-                      : 'bg-white/90 hover:bg-white text-[#4A5374] border border-[#EBE4DA]'
+                    ? 'bg-[#13204F] text-white shadow-sm'
+                    : 'bg-white/90 hover:bg-white text-[#4A5374] border border-[#EBE4DA]'
                     }`}
                 >
                   {cat}
@@ -476,7 +542,10 @@ export function EventsPage() {
                         <button
                           key={ev.id}
                           type="button"
-                          onClick={() => setSelectedEvent(ev)}
+                          onClick={() => {
+                      trackItemClick('events', ev.id);
+                      navigate(`/events/${ev.id}`);
+                    }}
                           className="w-full text-left px-1.5 py-1 rounded-lg bg-white border border-[#E2682B]/25 text-[10px] font-semibold text-[#1E2A5E] hover:bg-[#E2682B] hover:text-white truncate cursor-pointer"
                         >
                           {ev.title}
@@ -506,7 +575,13 @@ export function EventsPage() {
               const interested = interestedEventIds.includes(ev.id);
               return (
                 <Tilt3DCard key={ev.id} className="h-full">
-                  <article className="h-full rounded-[24px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_40px_-14px_rgba(19,32,79,0.14)] overflow-hidden flex flex-col justify-between group">
+                  <article
+                    onClick={() => {
+                      trackItemClick('events', ev.id);
+                      navigate(`/events/${ev.id}`);
+                    }}
+                    className="h-full rounded-[24px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_40px_-14px_rgba(19,32,79,0.14)] overflow-hidden flex flex-col justify-between group cursor-pointer"
+                  >
                     <div>
                       <div className="relative h-44 overflow-hidden">
                         <SafeImage
@@ -525,7 +600,11 @@ export function EventsPage() {
                         {/* Heart Toggle */}
                         <button
                           type="button"
-                          onClick={() => toggleInterestedEvent(ev.id)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            trackItemClick('events', ev.id);
+                            toggleInterestedEvent(ev.id);
+                          }}
                           aria-label={interested ? 'Remove interest' : 'Mark interested'}
                           className={`absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center shadow-md cursor-pointer transition-transform hover:scale-110 ${interested ? 'bg-[#E2682B] text-white' : 'bg-white/90 text-[#13204F]'
                             }`}
@@ -543,13 +622,9 @@ export function EventsPage() {
                       </div>
 
                       <div className="p-4">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedEvent(ev)}
-                          className="text-left text-base font-display font-extrabold text-[#0F1B44] hover:text-[#E2682B] leading-snug line-clamp-2 cursor-pointer transition-colors"
-                        >
+                        <h2 className="text-left text-base font-display font-extrabold text-[#0F1B44] group-hover:text-[#E2682B] leading-snug line-clamp-2 transition-colors">
                           {ev.title}
-                        </button>
+                        </h2>
                         <p className="mt-2 text-xs text-[#5B6280] flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-[#E2682B] shrink-0" />
                           <span className="truncate">{ev.time}</span>
@@ -564,27 +639,28 @@ export function EventsPage() {
                     <div className="px-4 pb-4 pt-2.5 border-t border-[#F1F3F8] flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => toggleInterestedEvent(ev.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleInterestedEvent(ev.id);
+                        }}
                         className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold border transition-colors cursor-pointer ${interested
-                            ? 'bg-[#FFF3E6] border-[#F58220] text-[#E25A1D]'
-                            : 'bg-[#F6F8FD] hover:bg-[#FFF3E6] border-[#E5EAF5] text-[#13204F]'
+                          ? 'bg-[#FFF3E6] border-[#F58220] text-[#E25A1D]'
+                          : 'bg-[#F6F8FD] hover:bg-[#FFF3E6] border-[#E5EAF5] text-[#13204F]'
                           }`}
                       >
                         {interested ? <Check className="w-3.5 h-3.5" /> : <span>+</span>}
-                        <span>{interested ? 'Interested' : 'Interested'}</span>
+                        <span>Interested</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setSelectedEvent(ev)}
-                        className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${idx === 0
-                            ? 'bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white shadow-sm hover:brightness-105'
-                            : 'bg-[#F6F8FD] hover:bg-[#13204F] text-[#13204F] hover:text-white'
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${idx === 0
+                          ? 'bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white shadow-sm'
+                          : 'bg-[#F6F8FD] group-hover:bg-[#13204F] text-[#13204F] group-hover:text-white'
                           }`}
                       >
                         <span>View Details</span>
                         <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
+                      </span>
                     </div>
                   </article>
                 </Tilt3DCard>
@@ -646,29 +722,6 @@ export function EventsPage() {
           </div>
         </div>
       </section>
-
-      <Modal open={Boolean(selectedEvent)} onClose={() => setSelectedEvent(null)} title={selectedEvent?.title || ''}>
-        {selectedEvent && (
-          <div className="space-y-4">
-            <SafeImage src={selectedEvent.image} alt={selectedEvent.title} className="w-full h-52 rounded-2xl object-cover" />
-            <div className="flex flex-wrap gap-2">
-              <Badge variant="orange">{selectedEvent.category}</Badge>
-              <Badge variant="navy">{selectedEvent.date} · {selectedEvent.time}</Badge>
-              <Badge variant="success">{selectedEvent.price === 0 ? 'Free Entry' : formatINR(selectedEvent.price)}</Badge>
-            </div>
-            <p className="text-sm text-[#5B6280] leading-relaxed">{selectedEvent.description}</p>
-            <p className="text-xs font-semibold text-[#1E2A5E]">Venue: {selectedEvent.venue}, {selectedEvent.city}</p>
-            <div className="flex justify-between items-center pt-3 border-t border-[#EBE4DA]">
-              <Link to={`/listings/${selectedEvent.listingId}`} className="text-xs font-semibold text-[#E2682B] hover:underline">
-                Organized by {selectedEvent.organizerName} &rarr;
-              </Link>
-              <Button variant="primary" size="sm" onClick={() => toggleInterestedEvent(selectedEvent.id)}>
-                {interestedEventIds.includes(selectedEvent.id) ? 'Saved Interest' : 'Mark Interested'}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }
@@ -677,7 +730,7 @@ export function EventsPage() {
 // JOBS PAGE (Type / Salary / Experience Filters + Apply Modal)
 // =========================================================================
 export function JobsPage() {
-  const { jobs, capabilities, submitJobApplication, userProfile, addToast, selectedCity } = useApp();
+  const { jobs, listings, capabilities, submitJobApplication, userProfile, addToast, selectedCity, trackItemClick } = useApp();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [jobType, setJobType] = useState('All');
@@ -694,6 +747,7 @@ export function JobsPage() {
 
   const filtered = useMemo(() => {
     return jobs.filter((j) => {
+      if (!isPubliclyVisibleItem(j)) return false;
       if (selectedCity && selectedCity !== 'All Cities') {
         if (!j.location.toLowerCase().includes(selectedCity.toLowerCase())) return false;
       }
@@ -722,12 +776,13 @@ export function JobsPage() {
     try {
       const fd = new FormData();
       fd.append('file', file);
+      fd.append('title', file.name);
       const res = await apiPost<{ url?: string }>('/media/', fd);
       setResumeName(file.name);
       setResumeUrl(res?.url || '');
       addToast('Resume uploaded', file.name, 'success');
-    } catch {
-      addToast('Failed to upload resume. Please try again.', undefined, 'warning');
+    } catch (err: any) {
+      addToast('Failed to upload resume', err?.message || 'Please try again.', 'warning');
     } finally {
       setResumeUploading(false);
     }
@@ -843,8 +898,8 @@ export function JobsPage() {
                       setPage(1);
                     }}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${active
-                        ? 'bg-[#13204F] text-white shadow-sm'
-                        : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
+                      ? 'bg-[#13204F] text-white shadow-sm'
+                      : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
                       }`}
                   >
                     <Briefcase className={`w-3 h-3 ${active ? 'text-[#F59E4B]' : 'text-[#F06B22]'}`} />
@@ -902,7 +957,7 @@ export function JobsPage() {
                       </div>
 
                       <Link
-                        to={`/listings/${j.listingId}`}
+                        to={getCompanyPathById(listings, j.listingId)}
                         className="mt-0.5 inline-flex items-center gap-1 text-xs font-bold text-[#4A5374] hover:text-[#E2682B]"
                       >
                         <span>{j.companyName}</span>
@@ -936,6 +991,7 @@ export function JobsPage() {
                       <button
                         type="button"
                         onClick={() => {
+                          trackItemClick('jobs', j.id);
                           if (!capabilities.canApplyForJob) {
                             addToast('Sign in required', 'Sign in to apply for jobs on BizPot.', 'info');
                             navigate('/signin');
@@ -1074,6 +1130,7 @@ export function JobsPage() {
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) void handleResumeUpload(file);
+                    e.target.value = '';
                   }}
                 />
               </label>
@@ -1143,18 +1200,20 @@ export function JobsPage() {
 // SERVICES PAGE
 // =========================================================================
 export function ServicesPage() {
-  const { services, listings, capabilities, submitInquiry, userProfile, addToast, selectedCity } = useApp();
+  const { services, listings, capabilities, submitInquiry, userProfile, addToast, selectedCity, trackItemClick } = useApp();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [catFilter, setCatFilter] = useState('All Services');
   const [page, setPage] = useState(1);
   const [enquireSrv, setEnquireSrv] = useState<ServiceItem | null>(null);
+  const [srvImgIdx, setSrvImgIdx] = useState(0);
   const [msg, setMsg] = useState('');
 
   const serviceCats = ['All Services', 'Home Services', 'Business Services', 'IT & Tech', 'Health & Wellness'];
 
   const filtered = useMemo(() => {
     return services.filter((s) => {
+      if (!isPubliclyVisibleItem(s)) return false;
       if (selectedCity && selectedCity !== 'All Cities') {
         const parent = listings.find((l) => l.id === s.listingId);
         if (parent && parent.city.toLowerCase() !== selectedCity.toLowerCase()) return false;
@@ -1242,8 +1301,8 @@ export function ServicesPage() {
                       setPage(1);
                     }}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${active
-                        ? 'bg-[#13204F] text-white shadow-sm'
-                        : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
+                      ? 'bg-[#13204F] text-white shadow-sm'
+                      : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
                       }`}
                   >
                     <Wrench className={`w-3 h-3 ${active ? 'text-[#F59E4B]' : 'text-[#F06B22]'}`} />
@@ -1276,7 +1335,14 @@ export function ServicesPage() {
               const badge = badgeLabels[idx % badgeLabels.length];
               return (
                 <Tilt3DCard key={srv.id} className="h-full">
-                  <article className="h-full rounded-[24px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_40px_-14px_rgba(19,32,79,0.14)] overflow-hidden flex flex-col justify-between group">
+                  <article
+                    onClick={() => {
+                      trackItemClick('services', srv.id);
+                      setEnquireSrv(srv);
+                      setSrvImgIdx(0);
+                    }}
+                    className="h-full rounded-[24px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_40px_-14px_rgba(19,32,79,0.14)] overflow-hidden flex flex-col justify-between group cursor-pointer"
+                  >
                     <div>
                       <div className="relative h-44 overflow-hidden">
                         <SafeImage
@@ -1287,17 +1353,20 @@ export function ServicesPage() {
                         <div className="absolute inset-0 bg-gradient-to-t from-[#0F1B44]/40 via-transparent to-transparent" />
                         <span
                           className={`absolute top-3 left-3 rounded-full px-3 py-1 text-[11px] font-bold shadow-md ${idx % 3 === 2
-                              ? 'bg-[#E8F7EE] text-[#1E7E53]'
-                              : idx % 3 === 0
-                                ? 'bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white'
-                                : 'bg-white/95 text-[#13204F]'
+                            ? 'bg-[#E8F7EE] text-[#1E7E53]'
+                            : idx % 3 === 0
+                              ? 'bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white'
+                              : 'bg-white/95 text-[#13204F]'
                             }`}
                         >
                           {badge}
                         </span>
                         <button
                           type="button"
-                          onClick={() => addToast('Saved service', `${srv.title} bookmarked.`, 'info')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addToast('Saved service', `${srv.title} bookmarked.`, 'info');
+                          }}
                           aria-label="Save service"
                           className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 text-[#13204F] hover:text-[#E2682B] flex items-center justify-center shadow-md cursor-pointer transition-transform hover:scale-110"
                         >
@@ -1331,13 +1400,16 @@ export function ServicesPage() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          trackItemClick('services', srv.id);
                           if (!capabilities.canSendInquiry) {
                             addToast('Sign in required', 'Sign in to send service inquiries.', 'info');
                             navigate('/signin');
                             return;
                           }
                           setEnquireSrv(srv);
+                          setSrvImgIdx(0);
                         }}
                         className="bp-btn-sheen inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white text-xs font-bold px-4 py-1.5 shadow-sm cursor-pointer shrink-0"
                       >
@@ -1414,30 +1486,70 @@ export function ServicesPage() {
         </div>
       </div>
 
-      <Modal open={Boolean(enquireSrv)} onClose={() => setEnquireSrv(null)} title={`Service Inquiry: ${enquireSrv?.title || ''}`}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!enquireSrv || !msg.trim()) return;
-            submitInquiry({
-              listingId: enquireSrv.listingId,
-              subject: enquireSrv.title,
-              type: 'service',
-              customerName: `${userProfile.firstName} ${userProfile.lastName}`,
-              customerPhone: userProfile.phone,
-              message: msg.trim(),
-            });
-            setMsg('');
-            setEnquireSrv(null);
-          }}
-          className="space-y-4"
-        >
-          <Textarea label="Preferred timing & notes" value={msg} onChange={(e) => setMsg(e.target.value)} required placeholder="Share your preferred date and questions..." />
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setEnquireSrv(null)}>Cancel</Button>
-            <Button type="submit" variant="primary">Send Inquiry</Button>
-          </div>
-        </form>
+      <Modal open={Boolean(enquireSrv)} onClose={() => setEnquireSrv(null)} title={enquireSrv?.title || ''} maxWidth="max-w-xl">
+        {enquireSrv && (() => {
+          const srvImgs = Array.from(new Set([enquireSrv.image, ...(enquireSrv.images || [])].filter(Boolean)));
+          const mainSrvImg = srvImgs[srvImgIdx] || enquireSrv.image;
+          return (
+            <div className="space-y-4">
+              {mainSrvImg && <SafeImage src={mainSrvImg} alt={enquireSrv.title} className="w-full h-52 rounded-2xl object-cover" />}
+              {srvImgs.length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                  {srvImgs.map((url, idx) => (
+                    <button
+                      key={`${url}-${idx}`}
+                      type="button"
+                      onClick={() => setSrvImgIdx(idx)}
+                      className={`shrink-0 w-16 h-12 rounded-xl overflow-hidden border-2 cursor-pointer ${idx === srvImgIdx ? 'border-[#E2682B]' : 'border-transparent opacity-70 hover:opacity-100'
+                        }`}
+                    >
+                      <img src={url} alt="" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="orange">{enquireSrv.category}</Badge>
+                <Badge variant="navy">{formatINR(enquireSrv.price)}</Badge>
+                <Badge variant="neutral">{enquireSrv.duration}</Badge>
+              </div>
+              <p className="text-sm text-[#5B6280] leading-relaxed">{enquireSrv.description}</p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!capabilities.canSendInquiry) {
+                    addToast('Sign in required', 'Sign in to send service inquiries.', 'info');
+                    navigate('/signin');
+                    return;
+                  }
+                  if (!msg.trim()) return;
+                  submitInquiry({
+                    listingId: enquireSrv.listingId,
+                    subject: enquireSrv.title,
+                    type: 'service',
+                    customerName: `${userProfile.firstName} ${userProfile.lastName}`,
+                    customerPhone: userProfile.phone,
+                    message: msg.trim(),
+                  });
+                  setMsg('');
+                  setEnquireSrv(null);
+                }}
+                className="space-y-3 pt-2 border-t border-[#EBE4DA]"
+              >
+                <Textarea label="Preferred timing & notes" value={msg} onChange={(e) => setMsg(e.target.value)} required placeholder="Share your preferred date and questions..." />
+                <div className="flex justify-between items-center">
+                  <Link to={getCompanyPathById(listings, enquireSrv.listingId)} className="text-xs font-bold text-[#E2682B] hover:underline">
+                    Visit provider storefront &rarr;
+                  </Link>
+                  <div className="flex gap-2">
+                    <Button variant="secondary" onClick={() => setEnquireSrv(null)}>Cancel</Button>
+                    <Button type="submit" variant="primary">Send Inquiry</Button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );
@@ -1447,7 +1559,7 @@ export function ServicesPage() {
 // PRODUCTS PAGE (Price Range + Sort + Detail Modal)
 // =========================================================================
 export function ProductsPage() {
-  const { products, capabilities, submitInquiry, userProfile, addToast, selectedCity } = useApp();
+  const { products, listings, capabilities, submitInquiry, userProfile, addToast, selectedCity, trackItemClick } = useApp();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [catFilter, setCatFilter] = useState('All Products');
@@ -1461,12 +1573,14 @@ export function ProductsPage() {
   const [sort, setSort] = useState<'featured' | 'low' | 'high' | 'discount'>('featured');
   const [page, setPage] = useState(1);
   const [activeProd, setActiveProd] = useState<ProductItem | null>(null);
+  const [prodImgIdx, setProdImgIdx] = useState(0);
   const [inqNote, setInqNote] = useState('');
 
   const productCats = ['All Products', 'Handmade', 'Fashion', 'Home & Living', 'Food & Beverages'];
 
   const filtered = useMemo(() => {
     return products
+      .filter((p) => isPubliclyVisibleItem(p))
       .filter((p) => p.price <= maxPrice)
       .filter((p) => (cityFilter === 'All' ? true : p.city === cityFilter))
       .filter((p) => (offersOnly ? p.discountPercent > 0 : true))
@@ -1559,8 +1673,8 @@ export function ProductsPage() {
                       setPage(1);
                     }}
                     className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${active
-                        ? 'bg-[#13204F] text-white shadow-sm'
-                        : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
+                      ? 'bg-[#13204F] text-white shadow-sm'
+                      : 'bg-white/90 hover:bg-white text-[#13204F] border border-[#EBE4DA]'
                       }`}
                   >
                     {c}
@@ -1724,12 +1838,20 @@ export function ProductsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
                 {paginated.map((p) => (
                   <Tilt3DCard key={p.id} className="h-full">
-                    <article className="h-full rounded-[24px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_40px_-14px_rgba(19,32,79,0.14)] overflow-hidden flex flex-col justify-between group">
+                    <article
+                      onClick={() => {
+                        setActiveProd(p);
+                        setProdImgIdx(0);
+                      }}
+                      className="h-full rounded-[24px] bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_40px_-14px_rgba(19,32,79,0.14)] overflow-hidden flex flex-col justify-between group cursor-pointer"
+                    >
                       <div>
-                        <button
-                          type="button"
-                          onClick={() => setActiveProd(p)}
-                          className="relative w-full h-40 overflow-hidden block cursor-pointer"
+                        <div
+                          onClick={() => {
+                            trackItemClick('products', p.id);
+                            setActiveProd(p);
+                          }}
+                          className="relative w-full h-40 overflow-hidden block"
                         >
                           <SafeImage
                             src={p.images[0]}
@@ -1742,7 +1864,7 @@ export function ProductsPage() {
                           <span className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 text-[#13204F] flex items-center justify-center shadow-md">
                             <Heart className="w-4 h-4" />
                           </span>
-                        </button>
+                        </div>
 
                         <div className="p-4">
                           <h2 className="text-sm sm:text-base font-display font-extrabold text-[#0F1B44] line-clamp-1">
@@ -1777,7 +1899,10 @@ export function ProductsPage() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setActiveProd(p)}
+                          onClick={() => {
+                            trackItemClick('products', p.id);
+                            setActiveProd(p);
+                          }}
                           className="bp-btn-sheen inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#F58220] to-[#E25A1D] text-white text-xs font-bold px-3.5 py-1.5 shadow-sm cursor-pointer shrink-0"
                         >
                           <span>View Details</span>
@@ -1855,46 +1980,71 @@ export function ProductsPage() {
       </div>
 
       <Modal open={Boolean(activeProd)} onClose={() => setActiveProd(null)} title={activeProd?.title || ''} maxWidth="max-w-xl">
-        {activeProd && (
-          <div className="space-y-4">
-            <SafeImage src={activeProd.images[0]} alt={activeProd.title} className="w-full h-56 rounded-2xl object-cover" />
-            <div className="flex items-baseline gap-2 tabular-nums">
-              <span className="text-2xl font-mono-num font-bold text-[#1E2A5E]">{formatINR(activeProd.price)}</span>
-              <span className="text-sm line-through text-[#8E94AC]">{formatINR(activeProd.originalPrice)}</span>
-              <Badge variant="success">{activeProd.discountPercent}% OFF</Badge>
-            </div>
-            <p className="text-sm text-[#5B6280]">{activeProd.description}</p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!capabilities.canSendInquiry) {
-                  addToast('Sign in required', 'Sign in to send product inquiries.', 'info');
-                  navigate('/signin');
-                  return;
-                }
-                submitInquiry({
-                  listingId: activeProd.listingId,
-                  subject: `Product inquiry: ${activeProd.title}`,
-                  type: 'product',
-                  customerName: `${userProfile.firstName} ${userProfile.lastName}`,
-                  customerPhone: userProfile.phone,
-                  message: inqNote.trim() || `Interested in purchasing ${activeProd.title}.`,
-                });
-                setInqNote('');
-                setActiveProd(null);
-              }}
-              className="space-y-3 pt-2 border-t border-[#EBE4DA]"
-            >
-              <Textarea label="Message to seller" value={inqNote} onChange={(e) => setInqNote(e.target.value)} placeholder="Ask about stock, delivery, or bulk orders..." />
-              <div className="flex justify-between items-center">
-                <Link to={`/listings/${activeProd.listingId}`} className="text-xs font-semibold text-[#E2682B] hover:underline">
-                  Visit seller profile &rarr;
-                </Link>
-                <Button type="submit" variant="primary">Send Product Inquiry</Button>
+        {activeProd && (() => {
+          const prodImgs = (activeProd.images || []).filter(Boolean);
+          const mainProdImg = prodImgs[prodImgIdx] || prodImgs[0];
+          return (
+            <div className="space-y-4">
+              <SafeImage src={mainProdImg} alt={activeProd.title} className="w-full h-56 rounded-2xl object-cover" />
+              {prodImgs.length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                  {prodImgs.map((url, idx) => (
+                    <button
+                      key={`${url}-${idx}`}
+                      type="button"
+                      onClick={() => setProdImgIdx(idx)}
+                      className={`shrink-0 w-16 h-12 rounded-xl overflow-hidden border-2 cursor-pointer ${idx === prodImgIdx ? 'border-[#E2682B]' : 'border-transparent opacity-70 hover:opacity-100'
+                        }`}
+                    >
+                      <img src={url} alt="" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-baseline gap-2 tabular-nums">
+                  <span className="text-2xl font-mono-num font-bold text-[#1E2A5E]">{formatINR(activeProd.price)}</span>
+                  <span className="text-sm line-through text-[#8E94AC]">{formatINR(activeProd.originalPrice)}</span>
+                  <Badge variant="success">{activeProd.discountPercent}% OFF</Badge>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="navy">{activeProd.category}</Badge>
+                  <Badge variant={activeProd.inStock ? 'success' : 'warning'}>{activeProd.inStock ? 'In Stock' : 'Out of Stock'}</Badge>
+                </div>
               </div>
-            </form>
-          </div>
-        )}
+              <p className="text-sm text-[#5B6280] leading-relaxed">{activeProd.description}</p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!capabilities.canSendInquiry) {
+                    addToast('Sign in required', 'Sign in to send product inquiries.', 'info');
+                    navigate('/signin');
+                    return;
+                  }
+                  submitInquiry({
+                    listingId: activeProd.listingId,
+                    subject: `Product inquiry: ${activeProd.title}`,
+                    type: 'product',
+                    customerName: `${userProfile.firstName} ${userProfile.lastName}`,
+                    customerPhone: userProfile.phone,
+                    message: inqNote.trim() || `Interested in purchasing ${activeProd.title}.`,
+                  });
+                  setInqNote('');
+                  setActiveProd(null);
+                }}
+                className="space-y-3 pt-2 border-t border-[#EBE4DA]"
+              >
+                <Textarea label="Message to seller" value={inqNote} onChange={(e) => setInqNote(e.target.value)} placeholder="Ask about stock, delivery, or bulk orders..." />
+                <div className="flex justify-between items-center">
+                  <Link to={getCompanyPathById(listings, activeProd.listingId)} className="text-xs font-semibold text-[#E2682B] hover:underline">
+                    Visit seller profile &rarr;
+                  </Link>
+                  <Button type="submit" variant="primary">Send Product Inquiry</Button>
+                </div>
+              </form>
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );

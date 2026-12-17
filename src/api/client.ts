@@ -113,3 +113,11 @@ export const apiPut = <T = any>(path: string, body?: any) =>
   });
 export const apiDelete = <T = any>(path: string) => apiRequest<T>(path, { method: 'DELETE' });
 
+export const trackResourceClick = (
+  kind: 'services' | 'products' | 'jobs' | 'events' | 'offers',
+  id?: string
+) => {
+  if (!id) return;
+  void apiPost(`/directory/${kind}/${id}/track_click/`, {}).catch(() => {});
+};
+

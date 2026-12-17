@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bookmark, CheckCircle2, Crown, GitCompareArrows, MapPin, Star } from 'lucide-react';
 import type { Listing } from '../../data/types';
 import { useApp } from '../../context/AppContext';
+import { getCompanyPath } from '../../utils/bizpotRules';
 import { SafeImage } from './Overlays';
 import { Tilt3DCard } from '../motion/MotionPrimitives';
 
@@ -17,12 +18,13 @@ export function ListingCard({
   const isBookmarked = bookmarks.includes(listing.id);
   const isCompared = compareIds.includes(listing.id);
   const category = categories.find((c) => c.id === listing.categoryId);
+  const companyUrl = getCompanyPath(listing);
 
   if (view === 'list') {
     return (
       <article className="bp-card bp-card-hover rounded-[22px] overflow-hidden flex flex-col sm:flex-row">
         <Link
-          to={`/listings/${listing.id}`}
+          to={companyUrl}
           className="relative sm:w-64 shrink-0 h-48 sm:h-auto overflow-hidden block group"
         >
           <SafeImage
@@ -80,7 +82,7 @@ export function ListingCard({
               </div>
             </div>
 
-            <Link to={`/listings/${listing.id}`} className="group inline-flex items-center gap-2 mt-1.5">
+            <Link to={companyUrl} className="group inline-flex items-center gap-2 mt-1.5">
               <h3 className="text-lg font-display font-bold text-[#1E2A5E] group-hover:text-[#E2682B] transition-colors">
                 {listing.name}
               </h3>
@@ -103,7 +105,7 @@ export function ListingCard({
               <span className="text-xs font-semibold text-[#5B6280]">{listing.priceTier}</span>
             </div>
             <Link
-              to={`/listings/${listing.id}`}
+              to={companyUrl}
               className="text-xs font-semibold text-[#E2682B] hover:text-[#1E2A5E] transition-colors"
             >
               View profile &rarr;
@@ -118,7 +120,7 @@ export function ListingCard({
     <Tilt3DCard className="h-full">
       <article className="bp-card bp-card-hover rounded-[22px] overflow-hidden flex flex-col h-full group">
         <div className="relative aspect-[16/10] overflow-hidden bg-[#FFF3E6]">
-          <Link to={`/listings/${listing.id}`} className="block w-full h-full">
+          <Link to={companyUrl} className="block w-full h-full">
             <SafeImage
               src={listing.coverImage}
               alt={listing.name}
@@ -189,7 +191,7 @@ export function ListingCard({
               <span aria-hidden="true">·</span>
               <span>{listing.priceTier}</span>
             </p>
-            <Link to={`/listings/${listing.id}`} className="mt-1.5 flex items-center gap-1.5 group/title">
+            <Link to={companyUrl} className="mt-1.5 flex items-center gap-1.5 group/title">
               <h3 className="text-base font-display font-bold text-[#1E2A5E] group-hover/title:text-[#E2682B] transition-colors truncate">
                 {listing.name}
               </h3>
@@ -208,7 +210,7 @@ export function ListingCard({
           <div className="pt-3 border-t border-[#EBE4DA]/70 flex items-center justify-between text-xs">
             <span className="text-[#5B6280] tabular-nums">{listing.distanceKm} km away</span>
             <Link
-              to={`/listings/${listing.id}`}
+              to={companyUrl}
               className="font-semibold text-[#1E2A5E] hover:text-[#E2682B] transition-colors"
             >
               Explore &rarr;

@@ -44,7 +44,8 @@ import { Instagram, Linkedin } from '../../components/ui/SocialIcons';
 import { useApp } from '../../context/AppContext';
 import { apiPost } from '../../api/client';
 import type { JobItem, ProductItem } from '../../data/types';
-import { formatINR } from '../../utils/bizpotRules';
+import { formatINR, getCompanyPath, isPubliclyVisibleItem, slugifyCompanyName } from '../../utils/bizpotRules';
+import { SocialShareBar } from '../../components/ui/SocialShareBar';
 import {
   Avatar,
   Badge,
@@ -91,7 +92,7 @@ function WhatsAppIcon({ className = 'w-4 h-4' }: { className?: string }) {
 }
 
 export function ListingDetailPage() {
-  const { id } = useParams();
+  const { id, companySlug } = useParams();
   const navigate = useNavigate();
   const {
     listings,
@@ -112,14 +113,28 @@ export function ListingDetailPage() {
     submitInquiry,
     submitReview,
     replyToReview,
+    trackItemClick,
     submitJobApplication,
     userProfile,
     addToast,
     isBootstrapping,
   } = useApp();
 
-  const listing = listings.find((l) => l.id === id) || listings[0];
+  const paramKey = decodeURIComponent(companySlug || id || '').toLowerCase();
+  const matchedListing = paramKey
+    ? listings.find(
+      (l) =>
+        l.id.toLowerCase() === paramKey ||
+        (l.slug || '').toLowerCase() === paramKey ||
+        slugifyCompanyName(l.name) === paramKey
+    )
+    : undefined;
+  const listing = matchedListing || listings[0];
   const listingId = listing?.id || '';
+  const canonicalShareUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${getCompanyPath(listing)}`
+      : getCompanyPath(listing);
   const listingCategoryId = listing?.categoryId || '';
   const listingCity = listing?.city || '';
   const category = categories.find((c) => c.id === listingCategoryId);
@@ -175,10 +190,10 @@ export function ListingDetailPage() {
   const [replyingReviewId, setReplyingReviewId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
 
-  const listingServices = useMemo(() => services.filter((s) => s.listingId === listingId), [listingId, services]);
-  const listingJobs = useMemo(() => jobs.filter((j) => j.listingId === listingId), [jobs, listingId]);
-  const listingEvents = useMemo(() => events.filter((e) => e.listingId === listingId), [events, listingId]);
-  const listingProducts = useMemo(() => products.filter((p) => p.listingId === listingId), [listingId, products]);
+  const listingServices = useMemo(() => services.filter((s) => s.listingId === listingId && isPubliclyVisibleItem(s)), [listingId, services]);
+  const listingJobs = useMemo(() => jobs.filter((j) => j.listingId === listingId && isPubliclyVisibleItem(j)), [jobs, listingId]);
+  const listingEvents = useMemo(() => events.filter((e) => e.listingId === listingId && isPubliclyVisibleItem(e)), [events, listingId]);
+  const listingProducts = useMemo(() => products.filter((p) => p.listingId === listingId && isPubliclyVisibleItem(p)), [listingId, products]);
   const listingReviews = useMemo(
     () =>
       reviews
@@ -323,12 +338,13 @@ export function ListingDetailPage() {
     try {
       const fd = new FormData();
       fd.append('file', file);
+      fd.append('title', file.name);
       const res = await apiPost<{ url?: string }>('/media/', fd);
       setResumeFile(file.name);
       setResumeUrl(res?.url || '');
       addToast('Resume uploaded', file.name, 'success');
-    } catch {
-      addToast('Failed to upload resume. Please try again.', undefined, 'warning');
+    } catch (err: any) {
+      addToast('Failed to upload resume', err?.message || 'Please try again.', 'warning');
     } finally {
       setResumeUploading(false);
     }
@@ -522,10 +538,11 @@ export function ListingDetailPage() {
                 {capabilities.isAuthenticated ? <Download className="w-4 h-4 text-[#F47721]" /> : <Lock className="w-4 h-4 text-[#5B6280]" />}
                 <span>Brochure</span>
               </Button>
-              <Button
-                variant="navy"
-                size="sm"
-                className="rounded-full bp-btn-sheen"
+              <button
+                type="button"
+                title={`Call ${listing.name}`}
+                aria-label={`Call ${listing.name}`}
+                className="w-8 h-8 rounded-full bg-[#1E2A5E] text-white flex items-center justify-center shadow-sm hover:scale-105 transition-transform cursor-pointer"
                 onClick={() => {
                   if (!capabilities.isAuthenticated) {
                     addToast('Sign in required', 'Please sign in to view contact details or call this business.', 'info');
@@ -546,36 +563,11 @@ export function ListingDetailPage() {
                   }, 100);
                 }}
               >
-                <Phone className="w-4 h-4" />
-                <span>Contact</span>
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                className="rounded-full bp-btn-sheen shadow-[0_8px_20px_rgba(244,119,33,0.28)]"
-                onClick={() => {
-                  if (!capabilities.isAuthenticated) {
-                    addToast('Sign in required', 'Please sign in to chat on WhatsApp with this business.', 'info');
-                    navigate('/signin');
-                    return;
-                  }
-                  const waDigits = (listing.whatsapp || listing.phone || '').replace(/[^0-9]/g, '');
-                  if (waDigits.length >= 7) {
-                    const msg = encodeURIComponent(`Hi ${listing.name}, I found your listing on BizPot and would like to connect.`);
-                    window.open(`https://wa.me/${waDigits}?text=${msg}`, '_blank', 'noopener,noreferrer');
-                    addToast('Opening WhatsApp', `${listing.name}`, 'success');
-                  } else {
-                    addToast('WhatsApp number not listed', 'You can send a direct inquiry below.', 'info');
-                    setActiveTab('profile');
-                    setTimeout(() => {
-                      document.getElementById('send-inquiry-card')?.scrollIntoView({ behavior: 'smooth' });
-                    }, 100);
-                  }
-                }}
-              >
-                <WhatsAppIcon className="w-4 h-4" />
-                <span>WhatsApp</span>
-              </Button>
+                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                  <path d="M6.62 10.79a15.053 15.053 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1.01l-2.2 2.2Z" />
+                </svg>
+              </button>
+              <SocialShareBar listing={listing} shareUrl={canonicalShareUrl} shareTitle={`${listing.name} on BizPot`} compact />
             </div>
           </div>
         </motion.div>
@@ -1105,6 +1097,7 @@ export function ListingDetailPage() {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.3, delay: idx * 0.05 }}
                     whileHover={{ y: -4 }}
+                    onClick={() => trackItemClick('services', srv.id)}
                     className="bp-card rounded-[24px] overflow-hidden flex flex-col justify-between border border-[#EBE4DA] hover:border-[#E2682B]/40 hover:shadow-xl transition-all group"
                   >
                     <div>
@@ -1145,7 +1138,9 @@ export function ListingDetailPage() {
                         size="sm"
                         variant="primary"
                         className="rounded-xl bp-btn-sheen shadow-sm"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          trackItemClick('services', srv.id);
                           if (!capabilities.canSendInquiry) {
                             addToast('Sign in required', 'Sign in to inquire about services.', 'info');
                             navigate('/signin');
@@ -1248,7 +1243,15 @@ export function ListingDetailPage() {
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Button variant="secondary" size="sm" className="rounded-xl" onClick={() => setActiveJob(job)}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="rounded-xl"
+                          onClick={() => {
+                            trackItemClick('jobs', job.id);
+                            setActiveJob(job);
+                          }}
+                        >
                           Details
                         </Button>
                         <Button
@@ -1256,6 +1259,7 @@ export function ListingDetailPage() {
                           size="sm"
                           className="rounded-xl bp-btn-sheen shadow-xs"
                           onClick={() => {
+                            trackItemClick('jobs', job.id);
                             if (!capabilities.canApplyForJob) {
                               addToast('Sign in to apply', 'Please sign in as a User to submit your resume.', 'info');
                               navigate('/signin');
@@ -1296,7 +1300,11 @@ export function ListingDetailPage() {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.3, delay: idx * 0.05 }}
                       whileHover={{ y: -3 }}
-                      className="bp-card rounded-[24px] overflow-hidden border border-[#EBE4DA] hover:border-[#E2682B]/40 hover:shadow-xl transition-all flex flex-col sm:flex-row group"
+                      onClick={() => {
+                        trackItemClick('events', ev.id);
+                        navigate(`/events/${ev.id}`);
+                      }}
+                      className="bp-card rounded-[24px] overflow-hidden border border-[#EBE4DA] hover:border-[#E2682B]/40 hover:shadow-xl transition-all flex flex-col sm:flex-row group cursor-pointer"
                     >
                       <div className="sm:w-52 h-48 sm:h-auto relative shrink-0 overflow-hidden bg-[#1E2A5E]">
                         <SafeImage
@@ -1347,7 +1355,11 @@ export function ListingDetailPage() {
                             size="sm"
                             className="rounded-xl"
                             variant={interested ? 'primary' : 'secondary'}
-                            onClick={() => toggleInterestedEvent(ev.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              trackItemClick('events', ev.id);
+                              toggleInterestedEvent(ev.id);
+                            }}
                           >
                             <Heart className={`w-3.5 h-3.5 ${interested ? 'fill-current' : ''}`} />
                             {interested ? 'Interested' : 'Interested?'}
@@ -1387,6 +1399,7 @@ export function ListingDetailPage() {
                       <button
                         type="button"
                         onClick={() => {
+                          trackItemClick('products', prd.id);
                           setActiveProduct(prd);
                           setProdImgIdx(0);
                         }}
@@ -1404,8 +1417,8 @@ export function ListingDetailPage() {
                         )}
                         <span
                           className={`absolute top-2 right-2 rounded-full text-[9px] font-bold px-2 py-0.5 ${prd.inStock
-                              ? 'bg-[#ECFDF5] text-[#236B46] border border-[#3E9B6B]/25'
-                              : 'bg-[#FDECEC] text-[#C9423B]'
+                            ? 'bg-[#ECFDF5] text-[#236B46] border border-[#3E9B6B]/25'
+                            : 'bg-[#FDECEC] text-[#C9423B]'
                             }`}
                         >
                           {prd.inStock ? 'In Stock' : 'Out'}
@@ -1436,6 +1449,7 @@ export function ListingDetailPage() {
                         variant="secondary"
                         className="flex-1 rounded-xl text-xs py-1.5"
                         onClick={() => {
+                          trackItemClick('products', prd.id);
                           setActiveProduct(prd);
                           setProdImgIdx(0);
                         }}
@@ -1447,6 +1461,7 @@ export function ListingDetailPage() {
                         variant="primary"
                         className="flex-1 rounded-xl text-xs py-1.5 bp-btn-sheen"
                         onClick={() => {
+                          trackItemClick('products', prd.id);
                           if (!capabilities.canSendInquiry) {
                             addToast('Sign in required', 'Sign in to send product inquiries.', 'info');
                             navigate('/signin');
@@ -1594,8 +1609,8 @@ export function ListingDetailPage() {
                               onClick={() => setRevRating(item.value)}
                               title={item.label}
                               className={`h-10 rounded-xl flex items-center justify-center cursor-pointer transition-all ${active
-                                  ? 'bg-[#FFF3E6] border-2 border-[#E2682B] shadow-[0_4px_12px_rgba(226,104,43,0.2)]'
-                                  : 'bg-[#FFFBF6] border border-[#F0E6D8] hover:border-[#E2682B]/40 opacity-80 hover:opacity-100'
+                                ? 'bg-[#FFF3E6] border-2 border-[#E2682B] shadow-[0_4px_12px_rgba(226,104,43,0.2)]'
+                                : 'bg-[#FFFBF6] border border-[#F0E6D8] hover:border-[#E2682B]/40 opacity-80 hover:opacity-100'
                                 }`}
                             >
                               <span className="text-xl leading-none select-none">{item.emoji}</span>
@@ -1631,8 +1646,8 @@ export function ListingDetailPage() {
                         type="button"
                         onClick={() => setRevPhotoAdded((v) => !v)}
                         className={`w-full py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${revPhotoAdded
-                            ? 'bg-[#ECF8F1] border-[#3E9B6B] text-[#26734B]'
-                            : 'bg-[#FFFBF6] border-[#EBE4DA] text-[#1E2A5E] hover:border-[#E2682B]/40'
+                          ? 'bg-[#ECF8F1] border-[#3E9B6B] text-[#26734B]'
+                          : 'bg-[#FFFBF6] border-[#EBE4DA] text-[#1E2A5E] hover:border-[#E2682B]/40'
                           }`}
                       >
                         <Paperclip className="w-3.5 h-3.5 text-[#E2682B]" />
@@ -1680,8 +1695,8 @@ export function ListingDetailPage() {
                         type="button"
                         onClick={() => setReviewFilter(f)}
                         className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-all ${reviewFilter === f
-                            ? 'bg-[#1E2A5E] text-white shadow-xs'
-                            : 'bg-[#FFFBF6] border border-[#EBE4DA] text-[#5B6280] hover:text-[#1E2A5E]'
+                          ? 'bg-[#1E2A5E] text-white shadow-xs'
+                          : 'bg-[#FFFBF6] border border-[#EBE4DA] text-[#5B6280] hover:text-[#1E2A5E]'
                           }`}
                       >
                         {f === 0 ? 'All Stars' : `${f} stars`}
@@ -1843,8 +1858,8 @@ export function ListingDetailPage() {
                               onClick={() => toggleHelpfulReview(rev.id)}
                               aria-label="Like review"
                               className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-full border transition-all cursor-pointer ${voted
-                                  ? 'bg-[#FEE2E2] border-[#EF4444]/40 text-[#DC2626] shadow-xs'
-                                  : 'bg-[#F7F8FC] border-[#E6E9F4] text-[#1E2A5E] hover:border-[#E2682B]/40'
+                                ? 'bg-[#FEE2E2] border-[#EF4444]/40 text-[#DC2626] shadow-xs'
+                                : 'bg-[#F7F8FC] border-[#E6E9F4] text-[#1E2A5E] hover:border-[#E2682B]/40'
                                 }`}
                             >
                               <ThumbsUp
@@ -1930,16 +1945,19 @@ export function ListingDetailPage() {
       <Modal open={shareOpen} onClose={() => setShareOpen(false)} title={`Share ${listing.name}`}>
         <div className="space-y-4">
           <div className="p-3 rounded-2xl bg-white border border-[#EBE4DA] flex items-center justify-between gap-2">
-            <span className="text-xs text-[#5B6280] truncate">{window.location.href}</span>
+            <span className="text-xs text-[#5B6280] truncate">{canonicalShareUrl}</span>
             <Button
               size="sm"
               onClick={() => {
-                navigator.clipboard?.writeText(window.location.href);
+                navigator.clipboard?.writeText(canonicalShareUrl);
                 addToast('Link copied!', 'Share with friends and neighbors.', 'success');
               }}
             >
               Copy link
             </Button>
+          </div>
+          <div className="pt-2 border-t border-[#F0EAE1]">
+            <SocialShareBar listing={listing} shareUrl={canonicalShareUrl} shareTitle={`${listing.name} on BizPot`} />
           </div>
         </div>
       </Modal>
@@ -2148,6 +2166,7 @@ export function ListingDetailPage() {
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) void handleResumeUpload(file);
+                    e.target.value = '';
                   }}
                 />
               </label>

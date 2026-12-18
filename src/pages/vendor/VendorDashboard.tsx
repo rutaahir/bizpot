@@ -1387,6 +1387,24 @@ export function VendorDashboard() {
               if (resourceStatusFilter === 'all') return st !== 'deleted';
               return st === resourceStatusFilter;
             };
+            const rawItemsForTab: { status?: string; active?: boolean }[] =
+              activeTab === 'services'
+                ? myServices
+                : activeTab === 'products'
+                ? myProducts.map((p) => ({ status: p.status, active: true }))
+                : activeTab === 'jobs'
+                ? myJobs.map((j) => ({ status: j.status, active: true }))
+                : activeTab === 'events'
+                ? myEvents.map((ev) => ({ status: ev.status, active: true }))
+                : myOffers;
+
+            const statusCount = (tabId: string) => {
+              if (tabId === 'all') {
+                return rawItemsForTab.filter((x) => normalizeStatus(x.status, x.active ?? true) !== 'deleted').length;
+              }
+              return rawItemsForTab.filter((x) => normalizeStatus(x.status, x.active ?? true) === tabId).length;
+            };
+
             const statusTabs = [
               { id: 'all', label: 'All' },
               { id: 'active', label: 'Active' },
@@ -1662,19 +1680,30 @@ export function VendorDashboard() {
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    {statusTabs.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setResourceStatusFilter(t.id as typeof resourceStatusFilter)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition-colors ${resourceStatusFilter === t.id
-                          ? 'bg-[#1E2A5E] text-white'
-                          : 'bg-[#FFFBF6] border border-[#EBE4DA] text-[#5B6280] hover:text-[#1E2A5E]'
-                          }`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
+                    {statusTabs.map((t) => {
+                      const cnt = statusCount(t.id);
+                      const isSel = resourceStatusFilter === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setResourceStatusFilter(t.id as typeof resourceStatusFilter)}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition-colors inline-flex items-center gap-1.5 ${isSel
+                            ? 'bg-[#1E2A5E] text-white'
+                            : 'bg-[#FFFBF6] border border-[#EBE4DA] text-[#5B6280] hover:text-[#1E2A5E]'
+                            }`}
+                        >
+                          <span>{t.label}</span>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded-full tabular-nums ${
+                              isSel ? 'bg-white/20 text-white' : 'bg-white text-[#8E94AC] border border-[#EBE4DA]/60'
+                            }`}
+                          >
+                            {cnt}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                   {resourceViewMode === 'grid' &&
                     renderGridExportBar(

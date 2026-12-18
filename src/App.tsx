@@ -33,6 +33,7 @@ const UserDashboard = lazy(() => import('./pages/user/UserDashboard').then((m) =
 const VendorDashboard = lazy(() => import('./pages/vendor/VendorDashboard').then((m) => ({ default: m.VendorDashboard })));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
 const PublicBrochurePage = lazy(() => import('./pages/public/PublicBrochurePage').then((m) => ({ default: m.PublicBrochurePage })));
+const TechnoAdviserPage = lazy(() => import('./pages/public/TechnoAdviserPage').then((m) => ({ default: m.TechnoAdviserPage })));
 
 function RouteFallback() {
   return (
@@ -102,6 +103,9 @@ export default function App() {
 
           {/* Public Digital Brochure */}
           <Route path="/brochure/:slug" element={<PublicBrochurePage />} />
+
+          {/* TechnoAdviser Standalone Landing Page */}
+          <Route path="/ta" element={<TechnoAdviserPage />} />
 
           {/* Vendor Dashboard */}
           <Route path="/vendor" element={<VendorDashboard />} />
